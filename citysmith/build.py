@@ -348,6 +348,9 @@ def frontage_of(tm) -> dict[str, str]:
                 best = got
         out[bid] = best
     _FRONTAGE[key] = out
+    # dropped with the map: a later TileMap at a reused address must not be
+    # served this one's doorways (see `wall_families`)
+    weakref.finalize(tm, _FRONTAGE.pop, key, None)
     return out
 
 
@@ -421,7 +424,7 @@ RANGE_MIN_CELLS = 45
 RANGE_SPLIT = 0.6
 
 #: Cache of per-building range maps, keyed by (id(tm), bid, ceiling).
-_RANGES: dict[tuple[int, str, int], dict[tuple[int, int], int]] = {}
+_RANGES: dict[int, dict[tuple[str, int], dict[tuple[int, int], int]]] = {}
 
 
 def building_ranges(tm, bid: str, ceiling: int) -> dict[tuple[int, int], int]:
@@ -443,8 +446,16 @@ def building_ranges(tm, bid: str, ceiling: int) -> dict[tuple[int, int], int]:
     splits -- a cottage has no range to lose, and one storey has nothing under
     it to keep.
     """
-    key = (id(tm), bid, ceiling)
-    hit = _RANGES.get(key)
+    # per map, and dropped with it: keyed on a bare `id(tm)`, a later map at a
+    # reused address was served this one's storeys for any building id the two
+    # share -- `temple-0001` glazed at the wrong course, but only after some
+    # other test had freed the right address (see `wall_families`)
+    per_map = _RANGES.get(id(tm))
+    if per_map is None:
+        per_map = _RANGES[id(tm)] = {}
+        weakref.finalize(tm, _RANGES.pop, id(tm), None)
+    key = (bid, ceiling)
+    hit = per_map.get(key)
     if hit is not None:
         return hit
 
@@ -461,7 +472,7 @@ def building_ranges(tm, bid: str, ceiling: int) -> dict[tuple[int, int], int]:
         for c in cells:
             if (c[0] if along_x else c[1]) >= cut:
                 out[c] = max(1, base - 1)
-    _RANGES[key] = out
+    per_map[key] = out
     return out
 
 
@@ -5222,10 +5233,16 @@ def _gable_fabrics(catalog):
 
     It walks every asset, and `_lay_gabled_wing` asks once per gabled wing --
     989 buildings on East Tradebourne.
+
+    Dropped with its catalog for the reason `wall_families` gives: keyed on a
+    bare `id`, a later catalog at a reused address was served this one's
+    fabrics -- a church glazed twice, but only after some other test had freed
+    the right address.
     """
     key = id(catalog)
     if key not in _GABLE_FABRICS:
         _GABLE_FABRICS[key] = W.families(catalog)
+        weakref.finalize(catalog, _GABLE_FABRICS.pop, key, None)
     return _GABLE_FABRICS[key]
 
 
@@ -5669,6 +5686,19 @@ def _lay_gabled_wing(b: Builder, wing: set[tuple[int, int]], treatment: str,
                              roof_y + k * tread.size_y))
 
 
+def _coarse_against(against, ox: int, oz: int, scale: int) -> frozenset:
+    """``against`` on a wing's own lattice: world cells at the single scale,
+    the wing's 2x2 blocks at the double one, mapped the way `coarse_blocks`
+    maps the wing. The guard that picks the double scale and the roof it then
+    lays both read this, so they ring the wing the same way -- they used to
+    differ, and a wing flanked by taller neighbours passed the guard with a
+    slope the real roof does not have (an IndexError on big towns).
+    """
+    if scale == 1:
+        return frozenset(against)
+    return frozenset(((x - ox) // scale, (z - oz) // scale) for (x, z) in against)
+
+
 def _sloped_cells(grid, rings) -> list[tuple[int, int]]:
     """Cells of ``grid`` that a hip roofs with a plain slope, highest first.
 
@@ -5931,10 +5961,15 @@ def _lay_roofs(b: Builder, tm, base_y: float, storey_h: float, max_floors: int,
                 # the whole wing stays at the single scale rather than losing
                 # its chimney.
                 carries = _carries(wing) and chimney is not None
+                # Ringed exactly as the roof will be, `against` and all: a
+                # side into a taller neighbour is no eave, so the slope a
+                # plain ringing finds there can be gone in the real roof --
+                # and then the flue has nowhere to go.
                 blocked = ((w_cap is None and _hip_wants_a_cap(w_grid))
                            or (carries and w_bare is None)
                            or (carries and not _sloped_cells(
-                               w_grid, _roof_rings(w_grid))))
+                               w_grid, _roof_rings(w_grid, _coarse_against(
+                                   against, w_ox, w_oz, 2)))))
                 if not blocked:
                     plan = (w_ox, w_oz, w_grid, w_side, w_corner, w_inner,
                             w_cap, w_side.size_y, woff[0], woff[1], 2)
@@ -5951,12 +5986,7 @@ def _lay_roofs(b: Builder, tm, base_y: float, storey_h: float, max_floors: int,
             # touches the wing lands on the coarse cell it would occupy, which
             # is what the frontier test needs -- it only asks whether the
             # neighbour is masonry, not where exactly.
-            if scale == 1:
-                w_against = against
-            else:
-                w_against = frozenset(
-                    ((x - g_ox) // scale, (z - g_oz) // scale)
-                    for (x, z) in against)
+            w_against = _coarse_against(against, g_ox, g_oz, scale)
             rings = _roof_rings(grid, w_against)
             top_ring = max(rings.values())
 

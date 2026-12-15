@@ -1111,3 +1111,22 @@ def test_a_verge_piece_that_cannot_follow_the_rake_is_refused(cat):
                      side, cap, edge_off, None, None, None, None, verge=verge)
     assert not [p for p in got.placements if p.asset_id == verge.id], (
         "a piece that does not follow the rake was laid anyway")
+
+
+def test_a_wing_between_taller_neighbours_is_ringed_the_same_for_guard_and_roof():
+    # A 4x6 wing (2x3 on the double-scale lattice) with taller buildings along
+    # both long sides -- a terrace between two higher houses. Ringed without
+    # those sides it shows a plain slope for a flue; ringed as the roof is,
+    # with them, it has none. The double-scale guard used the first and the
+    # roof the second, so the flue reached for a slope that wasn't there:
+    # `IndexError` in `_lay_roofs` on towns past Watabou size ~20.
+    from citysmith.build import _coarse_against, _roof_rings, _sloped_cells
+    ox, oz = 10, 20
+    grid = {(x, z) for x in range(2) for z in range(3)}
+    against = ({(ox - 1, oz + z) for z in range(6)}
+               | {(ox + 4, oz + z) for z in range(6)})
+    coarse = _coarse_against(against, ox, oz, 2)
+    assert coarse == ({(-1, z) for z in range(3)} | {(2, z) for z in range(3)})
+    assert _sloped_cells(grid, _roof_rings(grid))
+    assert not _sloped_cells(grid, _roof_rings(grid, coarse))
+    assert _coarse_against(against, ox, oz, 1) == frozenset(against)

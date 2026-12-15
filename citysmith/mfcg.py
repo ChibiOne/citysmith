@@ -392,7 +392,8 @@ def import_layout(
     layout.gates = _find_gates(layout.walls, [r for r in layout.roads if r.kind == "road"],
                                layout.wall_thickness)
     _assign_districts(layout, [T(r) for r in district_polys])
-    _assign_buildings(layout, [T(r) for r in building_polys], seed)
+    _assign_buildings(layout, [T(r) for r in building_polys], seed,
+                      village=meta.get("generator") == "vg")
     return layout
 
 
@@ -486,6 +487,22 @@ _QUOTAS: list[tuple[str, int, int]] = [
     ("shop", 12, 6),
 ]
 
+#: The same for a Watabou Village Generator export (``generator: "vg"`` in its
+#: values), which shares the city's GeoJSON shape. The city's floors would make
+#: 22 of a 35-building village into taverns, shops, warehouses and a barracks;
+#: a village has one of each civic thing at most, and barns and stables in
+#: proportion to its size.
+_VILLAGE_QUOTAS: list[tuple[str, int, int]] = [
+    ("temple", 200, 1),
+    ("tavern", 40, 1),
+    ("smithy", 60, 1),
+    ("manor", 80, 0),
+    ("apothecary", 200, 0),
+    ("stable", 20, 1),
+    ("warehouse", 15, 1),
+    ("shop", 30, 0),
+]
+
 #: Districts each scarce kind prefers, used to break ties in prominence.
 _KIND_AFFINITY: dict[str, set[str]] = {
     "temple": {"temple", "civic"},
@@ -501,7 +518,8 @@ _KIND_AFFINITY: dict[str, set[str]] = {
 }
 
 
-def _assign_buildings(layout: Layout, rings: list[list[Point]], seed: int) -> None:
+def _assign_buildings(layout: Layout, rings: list[list[Point]], seed: int,
+                      village: bool = False) -> None:
     """Turn footprints into typed buildings.
 
     MFCG exports geometry only -- no building types -- so kind, storeys and ward
@@ -561,7 +579,7 @@ def _assign_buildings(layout: Layout, rings: list[list[Point]], seed: int) -> No
     n = max(1, len(playable))
     kinds: dict[int, str] = dict(forced)
 
-    for kind, per, floor in _QUOTAS:
+    for kind, per, floor in (_VILLAGE_QUOTAS if village else _QUOTAS):
         quota = max(floor, n // per) - sum(1 for k in kinds.values() if k == kind)
         if quota <= 0:
             continue

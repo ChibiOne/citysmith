@@ -14,8 +14,9 @@ streets round up, and a building keeps at least its perimeter.
 from __future__ import annotations
 
 import math
+import statistics
 import zlib
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 
 from .layout import TILE_FEET, Layout, Point, open_ring
@@ -1032,7 +1033,11 @@ def _shape_crossings(tm: TileMap, crossed: set[tuple[int, int]]) -> None:
         xs = [x for x, _ in comp]
         zs = [z for _, z in comp]
         w, h = max(xs) - min(xs) + 1, max(zs) - min(zs) + 1
-        thick = max(1, round(len(comp) / max(w, h)))
+        # The road's width is read slice by slice across its long axis, not as
+        # cells over length: an L's second leg adds cells without adding
+        # length, which inflated the width and passed a bend off as straight.
+        across = Counter(xs if w >= h else zs)
+        thick = statistics.median_low(across.values())
         if min(w, h) <= thick + 1 or max(w, h) <= CAUSEWAY_MIN_BEND:
             for x, z in comp:
                 tm.surface[z][x] = PIER

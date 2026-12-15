@@ -39,6 +39,18 @@ def test_a_road_running_along_the_water_is_banked_up_as_a_causeway():
                 assert tm.surface[z + dz][x + dx] != R.WATER, "the bank holds the road off the water"
 
 
+def test_an_l_shaped_crossing_is_not_mistaken_for_a_straight_bridge():
+    tm = _lake()
+    # a four-wide road 15 tiles east, then a knee turning south: the knee's cells
+    # used to count as road width (cells / length), so the bend read as straight
+    leg = [(x, z) for x in range(5, 20) for z in range(10, 14)]
+    knee = [(x, z) for x in range(16, 20) for z in range(14, 16)]
+    crossed = _road(tm, leg + knee)
+    R._shape_crossings(tm, crossed)
+    assert not any(tm.surface[z][x] == R.PIER for x, z in crossed)
+    assert all(tm.surface[z][x] == R.STREET for x, z in crossed)
+
+
 def test_a_short_diagonal_hop_is_still_a_bridge():
     tm = _lake()
     crossed = _road(tm, [(10 + i, 10 + i) for i in range(5)] + [(11 + i, 10 + i) for i in range(5)])

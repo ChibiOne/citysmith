@@ -629,6 +629,9 @@ def rasterize(layout: Layout, *, pad: int = 0, bridges: bool = True) -> TileMap:
     road_class = classify_roads(layout)
     ranked = sorted(range(len(layout.roads)),
                     key=lambda i: order.get(layout.roads[i].kind, 2))
+    # Road cells laid over water, for `_shape_crossings` to make into bridges
+    # and causeways once every road is down.
+    crossed: set[tuple[int, int]] = set()
     for i in ranked:
         road = layout.roads[i]
         # MFCG picks one road width for a drawing, not for a grid -- Forest
@@ -669,6 +672,8 @@ def rasterize(layout: Layout, *, pad: int = 0, bridges: bool = True) -> TileMap:
             # cross the fen. Leave it out and every way into a wetland stops
             # dead at its edge, which is the "silently dropped feature" shape
             # this project keeps rediscovering.
+            crossed.update((x, z) for x, z in cells
+                           if tm.inside(x, z) and tm.surface[z][x] == WATER)
             paint(cells, STREET, over=frozenset({GROUND, FIELD, MARSH, WATER, LANE}))
             for x, z in cells:
                 if (tm.inside(x, z) and tm.surface[z][x] == STREET
@@ -745,7 +750,11 @@ def rasterize(layout: Layout, *, pad: int = 0, bridges: bool = True) -> TileMap:
     _absorb_fragments(tm)
     _rasterize_walls(tm, layout, shift, width, depth)
     if bridges:
+        wet = {(x, z) for z in range(tm.depth) for x in range(tm.width)
+               if tm.surface[z][x] == WATER}
         tm.bridges = _bridge_water_gaps(tm, layout)
+        crossed.update(c for c in wet if tm.surface[c[1]][c[0]] == STREET)
+    _shape_crossings(tm, crossed)
     _carve_plaza(tm)
     _trace_lanes(tm)
     # Before the perimeters: the split changes which cells belong to which
@@ -978,6 +987,62 @@ def components(tm: TileMap, min_size: int = 1) -> list[list[tuple[int, int]]]:
                 out.append(cells)
     out.sort(key=len, reverse=True)
     return out
+
+
+#: A crossing whose cells run more than this many tiles in BOTH directions is a
+#: road following the water rather than crossing it, and is banked up as a
+#: causeway; anything straighter or shorter is decked as a bridge.
+CAUSEWAY_MIN_BEND = 8
+
+
+def _shape_crossings(tm: TileMap, crossed: set[tuple[int, int]]) -> None:
+    """Make every stretch of road over water into something that could be built.
+
+    A road painted over water used to stay a STREET cell: paving at grade on
+    nothing, railed by `_lay_quays` on every side that met water. Where the road
+    crossed square that read as a bridge of sorts, but a road the generator ran
+    *along* the water -- Watabou's villages do, for tens of tiles on the
+    diagonal -- became a stair-stepped strip of paving across a lake, every step
+    of the stair railed.
+
+    So each connected stretch is classified once, by its shape:
+
+    * **A bridge** when it is straight (one axis no wider than the road) or
+      short: the cells become PIER, which `_lay_bridges` decks and rails along
+      its sides, with the channel bedded on underneath.
+    * **A causeway** when it bends both ways: the road stays a street and the
+      water either side of it becomes ground, an earth bank one tile wide. Its
+      stair-stepped edge is then shoreline, which every bank already is.
+    """
+    cells = {c for c in crossed if tm.inside(*c) and tm.surface[c[1]][c[0]] == STREET}
+    seen: set[tuple[int, int]] = set()
+    for start in sorted(cells):
+        if start in seen:
+            continue
+        comp, todo = [], [start]
+        seen.add(start)
+        while todo:
+            x, z = todo.pop()
+            comp.append((x, z))
+            for _, dx, dz in SIDES:
+                n = (x + dx, z + dz)
+                if n in cells and n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        xs = [x for x, _ in comp]
+        zs = [z for _, z in comp]
+        w, h = max(xs) - min(xs) + 1, max(zs) - min(zs) + 1
+        thick = max(1, round(len(comp) / max(w, h)))
+        if min(w, h) <= thick + 1 or max(w, h) <= CAUSEWAY_MIN_BEND:
+            for x, z in comp:
+                tm.surface[z][x] = PIER
+            continue
+        for x, z in comp:
+            for dz in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    nx, nz = x + dx, z + dz
+                    if tm.inside(nx, nz) and tm.surface[nz][nx] == WATER:
+                        tm.surface[nz][nx] = GROUND
 
 
 def _bridge_water_gaps(

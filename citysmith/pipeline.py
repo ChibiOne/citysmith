@@ -245,6 +245,7 @@ def build_town(
     per_building: bool = False,
     by_region: bool = False,
     multi_slab: bool = False,
+    board_water: bool = False,
     raster_scale: int = 3,
     progress=None,
 ) -> BuildResult:
@@ -296,6 +297,7 @@ def build_town(
         tm, palette, storeys=storeys, roofs=roofs, seed=seed,
         fence_style=fence_style, layout=layout,
         quarters=quarters, npc_population=population,
+        board_water=board_water,
     )
     # Unset means "let the board decide" -- a small board splits into so few
     # chunks that a tight budget only costs pastes, while a large one needs the
@@ -324,6 +326,9 @@ def build_town(
         # that a reviewer can see.
         register=not multi_slab,
     )
+    if board_water and builder.waterlines:
+        # in the slabs' own heights, which is what the board's water is set in
+        say("board_water", levels=sorted(round(y + builder.y_shift, 2) for y in builder.waterlines))
 
     result = BuildResult(
         layout=layout, tilemap=tm, population=population,

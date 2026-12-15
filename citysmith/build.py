@@ -868,6 +868,17 @@ class Builder:
         #: shell split across two slabs is a building that arrives in halves
         #: when one of them is not pasted, and the barracks did.
         self.group_of: list[str] = []
+        #: Leave the water tiles out and keep only the dug beds, for a table
+        #: that floods them with the board's own water level instead: TaleSpire
+        #: water is one flat plane, so it fills every bed below it and nothing
+        #: above. `waterlines` collects the top of every surface the water
+        #: tiles would have reached -- the level to set on the board.
+        self.board_water = False
+        self.waterlines: set[float] = set()
+        #: How far `chunk_plan` lifted the map so no slab coordinate is below
+        #: zero; a waterline in the slabs' own heights is one of `waterlines`
+        #: plus this.
+        self.y_shift = 0.0
         self.group = ""
 
     @contextlib.contextmanager
@@ -1065,6 +1076,7 @@ class Builder:
             return ChunkPlan([], [], 0, 0, size, (0, 0))
 
         dx, dy, dz = _whole_tile_shift(raw, self.byid)
+        self.y_shift = dy
         slab = raw.translated(dx, dy, dz)
 
         # The grid is anchored on tile placements only. Props overhang their
@@ -2599,7 +2611,13 @@ def _fill_water(b: "Builder", asset: Asset, x: int, z: int,
     the channel -- depth was in the geometry but invisible. Filling the column
     puts it on show: the shallows stay pale and the middle goes dark, which is
     the one cue that tells a party where the river can be waded.
+
+    With :attr:`Builder.board_water` the column is left empty and only the
+    waterline is recorded: the board's water fills the bed instead.
     """
+    if getattr(b, "board_water", False):
+        b.waterlines.add(round(surface_y + asset.size_y, 2))
+        return
     y = bed_y
     while y <= surface_y + 1e-6:
         b.add(place_tile(asset, x, z, y))
@@ -7607,6 +7625,7 @@ def build_from_tilemap(
     quarters: bool = True,
     fence_style: str = DEFAULT_FENCE_STYLE,
     npc_population=None,
+    board_water: bool = False,
 ) -> Builder:
     """Build a TaleSpire city board from a rasterised :class:`~citysmith.raster.TileMap`.
 
@@ -7618,6 +7637,7 @@ def build_from_tilemap(
     from . import raster as R
 
     b = Builder(palette, seed)
+    b.board_water = board_water
 
     ground = palette.require("ground")
     street = palette.require("street")

@@ -461,6 +461,9 @@ def cmd_build(args) -> int:
             print(f"  npcs: {f['population'].summary()}")
         elif stage == "budget":
             print(f"  chunk budget: {f['assets']:,} assets (from board size)")
+        elif stage == "board_water":
+            levels = ", ".join(f"{y:g}" for y in f["levels"])
+            print(f"  board water: no water tiles; set the board's water level to {levels} tiles to fill the beds")
         elif stage == "npc_manifest":
             print(f"  wrote {f['path']}  ({f['posts']} post(s))")
 
@@ -475,8 +478,8 @@ def cmd_build(args) -> int:
             max_assets=args.max_assets, chunk_tiles=args.chunk_tiles,
             keep_open_country=args.keep_open_country,
             per_building=args.per_building, by_region=args.by_region,
-            multi_slab=args.multi_slab, raster_scale=args.scale,
-            progress=show,
+            multi_slab=args.multi_slab, board_water=args.board_water,
+            raster_scale=args.scale, progress=show,
         )
     except SlabError as exc:
         raise SystemExit(
@@ -1151,6 +1154,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "paste order -- at the cost of a BepInEx plugin. "
                         "Requires the plugin; the chunk files still work "
                         "without it.")
+    c.add_argument("--board-water", action="store_true",
+                   help="dig the river and pond beds but lay no water tiles: "
+                        "fill them in TaleSpire by raising the board's water "
+                        "level to the height this prints, which reads far "
+                        "better than the temp water tiles and saves thousands "
+                        "of assets")
     c.add_argument("--by-region", action="store_true",
                    help="one slab per map region with every layer in it, to "
                         "be tiled onto blank board: nothing is ever pasted "

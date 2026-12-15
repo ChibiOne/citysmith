@@ -1995,6 +1995,32 @@ def test_water_is_filled_to_the_bed_so_depth_shows():
     assert [p.y for p in laid] == [1.5, 2.0, 2.5, 3.0]
 
 
+def test_board_water_leaves_the_bed_empty_and_says_where_the_water_goes():
+    """The board's own water is one flat plane that fills every bed below it.
+
+    So with ``board_water`` the column is not filled at all -- only the top of
+    the water it would have been is recorded, which is the level to set.
+    """
+    from citysmith.build import _fill_water
+
+    laid = []
+
+    class Spy:
+        board_water = True
+        waterlines: set = set()
+
+        def add(self, p, prop=False):
+            laid.append(p)
+
+    water = Asset(id="c" * 8 + "-1111-2222-3333-444444444444", name="water",
+                  kind="tile", pack="p", group_tag="floor", tags=(), folder="",
+                  size_x=1.0, size_y=0.5, size_z=1.0)
+    spy = Spy()
+    _fill_water(spy, water, 0, 0, surface_y=3.0, bed_y=1.5)
+    assert laid == []
+    assert spy.waterlines == {3.5}
+
+
 def test_the_rampart_holds_its_height_when_the_block_changes():
     """The wall's height is a decision; the course count is a consequence.
 

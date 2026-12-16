@@ -64,6 +64,10 @@ PLOT_REACH = 2
 #: Feet in one tile.
 TILE_FEET = 5.0
 
+#: How many courses the way beside a building may stand above its floor: one
+#: course is a kerb against the wall; a tile buried half a storey.
+BURY_SLOP = 1
+
 #: How far a shell's foot may sit off its floor and still be on it. The build
 #: sinks a panel taller than its storey by the excess (`Tavern Wall 01` is
 #: 2.03 against 2.00), so 3,106 wall cells of one hillside city stand 0.03 into the floor
@@ -163,6 +167,11 @@ def _lipschitz(nodes: set, raw: dict, step: float, free: dict) -> dict:
     return {n: math.floor((upper[n] + lower[n]) / 2 + 0.5) for n in nodes}
 
 
+def _around(c):
+    x, z = c
+    return ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1))
+
+
 def _components(cells: set) -> dict:
     comp: dict = {}
     for start in sorted(cells):
@@ -224,7 +233,16 @@ def plan(tm, feet: list[list[float]], *, exaggerate: float = 1.0,
         # stands between the two rather than on one and a storey off the other.
         at = (math.floor(statistics.median(outside) + 0.5) if outside
               else round(statistics.median(under)))
-        building[bid] = min(hi, max(lo, at))
+        at = min(hi, max(lo, at))
+        # **Never sunk under the way beside it.** Clamped to its own ground
+        # alone, a house beside a lane the smoothing had carried uphill stood a
+        # tile below it -- half its ground floor under the cobbles, the
+        # "half-houses" seen on the first hillside-city board (77 of 500 a tile deep).
+        beside = [level[m] for c in cells for m in _around(c)
+                  if m in ways and m not in cells]
+        if beside:
+            at = max(at, max(beside) - BURY_SLOP)
+        building[bid] = at
         for c in cells:
             level[c] = building[bid]
 
@@ -258,6 +276,18 @@ def plan(tm, feet: list[list[float]], *, exaggerate: float = 1.0,
             v = round(statistics.fmean(raw[c] for c in quad))
             for c in quad:
                 level[c] = v
+
+    # -- and no yard or field buries a wall: ground against a building is cut
+    # down to it (to the lower of two that share it; the higher one shows its
+    # foundation on that side instead) --
+    for c in list(level):
+        x, z = c
+        if c in ways or tm.building[z][x] or c in water:
+            continue
+        against = [building[tm.building[m[1]][m[0]]] for m in _around(c)
+                   if tm.inside(*m) and tm.building[m[1]][m[0]] in building]
+        if against:
+            level[c] = min(level[c], min(against))
 
     base = min(level.values())
     if base:
@@ -467,6 +497,18 @@ def check(ground_placements, structure_placements, byid, tm, *,
                 if abs(ground[(x, z)] - ground[n]) > step + 1e-6:
                     steep += 1
 
+    # A wall is only a wall down to the ground: ground beside a building
+    # standing over its floor buries the bottom of it.
+    buried = 0
+    for bid, edges in tm.perimeter.items():
+        for x, z, side in edges:
+            dx, dz = {"n": (0, -1), "s": (0, 1), "e": (1, 0), "w": (-1, 0)}[side]
+            o = (x + dx, z + dz)
+            if ((x, z) in ground and o in ground and tm.inside(*o)
+                    and not tm.building[o[1]][o[0]]
+                    and ground[o] - ground[(x, z)] > BURY_SLOP * COURSE + 1e-6):
+                buried += 1
+
     # A door is only any use at the level of the ground outside it.
     sides = {"n": (0, -1), "s": (0, 1), "e": (1, 0), "w": (-1, 0)}
     doors = high_doors = 0
@@ -485,6 +527,8 @@ def check(ground_placements, structure_placements, byid, tm, *,
         f"short of a lower neighbour" + (f" (worst {worst:.2f} tiles)" if gaps else ""),
         f"{'[FAIL]' if off else '[ OK ]'} relief shells: {off} wall cell(s) off their "
         f"floor ({floating} floating, {sunk} sunk)",
+        f"{'[FAIL]' if buried else '[ OK ]'} relief burial: {buried} wall face(s) with the "
+        f"ground outside more than {BURY_SLOP * COURSE:.2f} tiles over the floor",
         f"{'[WARN]' if steep else '[ OK ]'} relief streets: {steep} street step(s) "
         f"over {step:.2f} tiles",
         f"{'[WARN]' if high_doors else '[ OK ]'} relief doors: {high_doors} of {doors} "

@@ -119,9 +119,10 @@ def test_a_terraced_town_has_no_gaps_no_floating_shells_and_walkable_streets():
     land = [p for p, layer in zip(b.placements, b.layer_of) if layer == LANDSCAPE]
     built = [p for p, layer in zip(b.placements, b.layer_of) if layer == STRUCTURE]
     report = RL.check(land, built, b.byid, tm)
-    gaps, shells, streets, doors = report
+    gaps, shells, buried, streets, doors = report
     assert gaps.startswith("[ OK ]"), gaps
     assert shells.startswith("[ OK ]"), shells
+    assert buried.startswith("[ OK ]"), buried
     assert streets.startswith("[ OK ]"), streets
     assert doors.startswith("[ OK ]"), doors
     assert b.relief_fill > 0
@@ -159,3 +160,21 @@ def test_the_ground_file_is_centred_on_the_town(tmp_path):
     path.write_text(json.dumps({"width": 6, "depth": 4, "feet": feet}))
     rows = RL.load_ground(path, tm)
     assert rows == [[101, 102, 103, 104], [201, 202, 203, 204]]
+
+
+def test_no_house_is_sunk_beside_a_lane_that_climbed_past_it():
+    """The "half-houses": a lane smoothed uphill past a house left it a
+    tile under the cobbles. A house stands at most a course below any way
+    beside it, and no yard beside it stands above its floor."""
+    tm = _town()
+    # the ground under the houses dips, the street beside them does not
+    feet = [[100.0 + x * 5.0 - (40.0 if 10 <= z <= 18 else 0.0) for x in range(tm.width)]
+            for z in range(tm.depth)]
+    rel = RL.plan(tm, feet)
+    for bid, cells in _footprints(tm).items():
+        for x, z in cells:
+            for m in ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)):
+                if m in cells or not tm.inside(*m) or tm.building[m[1]][m[0]]:
+                    continue
+                limit = RL.BURY_SLOP if m in _ways(tm) else 0
+                assert rel.level[m] - rel.building[bid] <= limit, (bid, m)

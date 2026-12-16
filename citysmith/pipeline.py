@@ -246,6 +246,8 @@ def build_town(
     by_region: bool = False,
     multi_slab: bool = False,
     board_water: bool = False,
+    relief: str | None = None,
+    relief_exaggerate: float = 1.0,
     raster_scale: int = 3,
     progress=None,
 ) -> BuildResult:
@@ -293,11 +295,20 @@ def build_town(
                                     budget=npc_budget)
         say("npcs", population=population)
 
+    # The ground under the town, when it is not flat: a `city-ground.mjs`
+    # height file, terraced onto the tile grid. See `citysmith/relief.py`.
+    terraces = None
+    if relief is not None:
+        from . import relief as relief_mod
+        terraces = relief_mod.plan(
+            tm, relief_mod.load_ground(relief, tm), exaggerate=relief_exaggerate)
+        say("relief", relief=terraces)
+
     builder = build.build_from_tilemap(
         tm, palette, storeys=storeys, roofs=roofs, seed=seed,
         fence_style=fence_style, layout=layout,
         quarters=quarters, npc_population=population,
-        board_water=board_water,
+        board_water=board_water, relief=terraces,
     )
     # Unset means "let the board decide" -- a small board splits into so few
     # chunks that a tight budget only costs pastes, while a large one needs the
@@ -420,6 +431,16 @@ def build_town(
         report.add("fail", "ground holes", problem)
     for problem in shells_rest_on_their_floors(builder, tm):
         report.add("fail", "shell footing", problem)
+    if terraces is not None:
+        from .relief import check as relief_check
+        land = [p for p, layer in zip(builder.placements, builder.layer_of)
+                if layer == build.LANDSCAPE]
+        built = [p for p, layer in zip(builder.placements, builder.layer_of)
+                 if layer == build.STRUCTURE]
+        for line in relief_check(land, built, builder.byid, tm):
+            if not line.startswith("[ OK ]"):
+                level = "fail" if line.startswith("[FAIL]") else "warn"
+                report.add(level, "relief", line.split("] ", 1)[1])
     result.report = report
 
     result.raster_svg = render.write(

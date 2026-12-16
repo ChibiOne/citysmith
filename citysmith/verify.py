@@ -680,6 +680,7 @@ def _ground_sheet(builder, tm) -> list[str]:
     carries nine materials rather than two.
     """
     catalog = builder.palette.catalog
+    relief = getattr(builder, "relief", None)
 
     # **A watercourse is neither of these things and both checks trip on it.**
     # A channel is a bed with a translucent column standing on it, so the cell
@@ -704,9 +705,12 @@ def _ground_sheet(builder, tm) -> list[str]:
         top = p.y + asset.size_y
         # The ground sheet only. Anything standing on a storey is a floor, and
         # a floor is allowed to sit above the ground it shares a cell with.
-        if top > 1.0:
+        # On sloping ground the sheet stands on each cell's own terrace.
+        cell = (int(p.x), int(p.z))
+        lift = relief.lift(cell) if relief is not None else 0.0
+        if top - lift > 1.0:
             continue
-        tops.setdefault((int(p.x), int(p.z)), []).append((top, asset.name))
+        tops.setdefault(cell, []).append((top, asset.name))
 
     problems: list[str] = []
 
@@ -734,6 +738,10 @@ def _ground_sheet(builder, tm) -> list[str]:
             if not there:
                 continue
             if taper.get((x, z), 0.0) != taper.get((x + dx, z + dz), 0.0):
+                continue
+            # A terrace step is meant; flush is measured from each cell's own
+            # terrace.
+            if relief is not None and relief.level.get((x, z)) != relief.level.get((x + dx, z + dz)):
                 continue
             a, b = max(t for t, _ in here), max(t for t, _ in there)
             if abs(a - b) > _FLUSH_TOLERANCE:
@@ -1047,13 +1055,20 @@ def _wall_solidity(builder, tm) -> list[str]:
     base = floor.size_y if floor is not None else 0.0
     # Mid-height of the second course: clear of the ground plane below and of
     # the battlements above, so anything missing here is a hole in the wall.
-    occupancy = _Occupancy(builder, base + 1.5 * core.size_y)
-
-    holed = [
-        (x, z) for (x, z) in mass
-        if not all(occupancy.solid_at(x + i, z + j)
-                   for i in _SAMPLES for j in _SAMPLES)
-    ]
+    # On sloping ground (`relief`) each cell's wall stands on its own terrace,
+    # so the slice is taken that far up.
+    relief = getattr(builder, "relief", None)
+    by_lift: dict[float, list[tuple[int, int]]] = {}
+    for c in mass:
+        by_lift.setdefault(relief.lift(c) if relief else 0.0, []).append(c)
+    holed = []
+    for lift, cells in sorted(by_lift.items()):
+        occupancy = _Occupancy(builder, base + 1.5 * core.size_y + lift)
+        holed += [
+            (x, z) for (x, z) in cells
+            if not all(occupancy.solid_at(x + i, z + j)
+                       for i in _SAMPLES for j in _SAMPLES)
+        ]
     if not holed:
         return []
     return [

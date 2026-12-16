@@ -464,6 +464,8 @@ def cmd_build(args) -> int:
         elif stage == "board_water":
             levels = ", ".join(f"{y:g}" for y in f["levels"])
             print(f"  board water: no water tiles; set the board's water level to {levels} tiles to fill the beds")
+        elif stage == "relief":
+            print(f"  {f['relief'].summary()}")
         elif stage == "npc_manifest":
             print(f"  wrote {f['path']}  ({f['posts']} post(s))")
 
@@ -479,6 +481,7 @@ def cmd_build(args) -> int:
             keep_open_country=args.keep_open_country,
             per_building=args.per_building, by_region=args.by_region,
             multi_slab=args.multi_slab, board_water=args.board_water,
+            relief=args.relief, relief_exaggerate=args.relief_exaggerate,
             raster_scale=args.scale, progress=show,
         )
     except SlabError as exc:
@@ -1160,6 +1163,14 @@ def build_parser() -> argparse.ArgumentParser:
                         "level to the height this prints, which reads far "
                         "better than the temp water tiles and saves thousands "
                         "of assets")
+    c.add_argument("--relief", metavar="GROUND.json",
+                   help="build the town on sloping ground: a height file from "
+                        "DungeonSlabForge's tools/forge/city-ground.mjs (feet "
+                        "per tile, centred on the town). Buildings get one "
+                        "terrace each, streets step at most a course between "
+                        "cells, and every exposed face is filled")
+    c.add_argument("--relief-exaggerate", type=float, default=1.0, metavar="N",
+                   help="multiply the ground's rise by N (default 1, true scale)")
     c.add_argument("--by-region", action="store_true",
                    help="one slab per map region with every layer in it, to "
                         "be tiled onto blank board: nothing is ever pasted "

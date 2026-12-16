@@ -890,6 +890,9 @@ class Builder:
         #: zero; a waterline in the slabs' own heights is one of `waterlines`
         #: plus this.
         self.y_shift = 0.0
+        #: The ground the town was terraced onto (`citysmith.relief.Relief`),
+        #: or None on a flat build; checks that probe at a height read it.
+        self.relief = None
         self.group = ""
 
     @contextlib.contextmanager
@@ -967,14 +970,17 @@ class Builder:
         return True
 
     def clear_cells(self, cells: set[tuple[int, int]], *,
-                    below: float | None = None, props: bool = True) -> int:
+                    below: float | dict[tuple[int, int], float] | None = None,
+                    props: bool = True) -> int:
         """Take back what has been placed in ``cells``; returns how many.
 
         For anything that needs a square to be *empty* -- a party mark, a
         stairhead, a trapdoor. ``below`` restricts it to geometry whose top is
         at or under that height, which is how the floor tile comes up while the
         wall on the same cell's edge stays: a wall's origin lands inside the
-        cell it belongs to, so a cell-only filter would demolish it.
+        cell it belongs to, so a cell-only filter would demolish it. On
+        sloping ground the height differs per cell, so ``below`` may be a dict
+        of them.
 
         The three parallel lists have to stay parallel -- layer and group are
         recorded per placement at ``add`` time and there is no way to recover
@@ -985,11 +991,13 @@ class Builder:
         for p, layer, group in zip(self.placements, self.layer_of, self.group_of):
             asset = self.byid.get(p.asset_id)
             drop = False
-            if asset is not None and cell_of(p, asset) in cells:
+            cell = cell_of(p, asset) if asset is not None else None
+            if cell in cells:
                 is_prop = p.asset_id in self.prop_ids
+                limit = below.get(cell) if isinstance(below, dict) else below
                 if is_prop:
                     drop = props
-                elif below is None or p.y + asset.size_y <= below:
+                elif limit is None or p.y + asset.size_y <= limit:
                     drop = True
             if drop:
                 removed += 1
@@ -7656,8 +7664,12 @@ def build_from_tilemap(
     fence_style: str = DEFAULT_FENCE_STYLE,
     npc_population=None,
     board_water: bool = False,
+    relief=None,
 ) -> Builder:
     """Build a TaleSpire city board from a rasterised :class:`~citysmith.raster.TileMap`.
+
+    ``relief`` (a :class:`~citysmith.relief.Relief`) puts the town on sloping
+    ground; see that module for how the pieces below are moved onto it.
 
     Surfaces map to palette roles, building footprints get a perimeter shell
     with a doorway, and the town wall is stacked to ``wall_tiles``. Water sits
@@ -7668,6 +7680,7 @@ def build_from_tilemap(
 
     b = Builder(palette, seed)
     b.board_water = board_water
+    b.relief = relief
 
     ground = palette.require("ground")
     street = palette.require("street")
@@ -7761,6 +7774,10 @@ def build_from_tilemap(
         return role
 
     taper = edge_taper(tm)
+    # On sloping ground every landscape pass reads the rise as a negative drop,
+    # and the structure passes, which all build on ``top``, are lifted after.
+    if relief is not None:
+        taper = relief.drops(taper)
     # An NPC mark replaces the cell it stands on rather than covering it, so
     # `_lay_npc_marks` clears the cell first -- and a 2x2 grass block cleared
     # by one of its four cells takes the other three away with it. The terrain
@@ -7810,6 +7827,7 @@ def build_from_tilemap(
 
     # The shell, the roof and the circuit are one layer: a building is a
     # thing you stand *on* the ground, not part of it.
+    shells_from = len(b.placements)
     with b.layer(STRUCTURE):
         # Building shells: perimeter only -- interiors are their own boards.
         #
@@ -8252,8 +8270,13 @@ def build_from_tilemap(
                     for level in range(1, storeys_at(tm, bid, x, z, storeys)):
                         b.add(place_tile(upper, x, z, top + level * storey_h))
 
+    if relief is not None:
+        from .relief import lift_structure
+        lift_structure(b, tm, relief, shells_from)
     with b.layer(STRUCTURE):
+        # Porches read the drop like the landscape does, so they are not lifted.
         _build_porches(b, tm, floor.size_y, taper, storey_h, storeys)
+        roofs_from = len(b.placements)
         towers = pick_towers(tm, storeys)
         if roof_asset is not None:
             # Which buildings the fabric deal put in a derelict kit, so the
@@ -8269,6 +8292,8 @@ def build_from_tilemap(
         _lay_towers(b, tm, towers, civic_wall or ext_wall, top, storey_h, storeys)
         b.group = ""
         _lay_town_wall(b, tm, town_wall, top, wall_tiles)
+    if relief is not None:
+        lift_structure(b, tm, relief, roofs_from)
 
     b.group = ""
     _dress_districts(b, tm, grade=floor.size_y, taper=taper, storeys=storeys,
@@ -8279,6 +8304,10 @@ def build_from_tilemap(
     if npc_population is not None:
         _lay_npc_marks(b, tm, npc_population, grade=floor.size_y, taper=taper)
 
+    if relief is not None:
+        from .relief import skirt
+        with b.layer(LANDSCAPE):
+            b.relief_fill = skirt(b, tm, relief, taper, floor.size_y)
     return b
 
 
@@ -8317,7 +8346,8 @@ def _lay_npc_marks(b: Builder, tm, population, *, grade: float,
         return 0
 
     with b.layer(LANDSCAPE):
-        b.clear_cells(set(cells), below=grade + 0.01)
+        b.clear_cells(set(cells), below={
+            c: grade - (taper.get(c, 0.0) or 0.0) + 0.01 for c in cells})
         for (x, z), role in sorted(cells.items()):
             drop = taper.get((x, z), 0.0) or 0.0
             b.surface(role, x, z, grade - drop)

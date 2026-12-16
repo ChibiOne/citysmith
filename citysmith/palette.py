@@ -982,6 +982,18 @@ MEDIEVAL = Style(
             _tile(name="md_stairblock_02", **_MED, **_UNIT),
             _tile(name="bg_stairblock_01", **_MED, **_UNIT),
         ],
+        # The faces of a town on sloping ground (`relief.skirt`): solid cubes
+        # stacked under a cell that stands above its neighbour. Earth under open
+        # ground is the mossy block the DungeonSlabForge Azgaar boards build their
+        # own steps from, so a town matches the battle maps laid around it; stone
+        # under a building, a street or a wall is a foundation, in the rampart's
+        # own block.
+        "terrace_earth": [
+            _tile(name="bg_stairblock_01", **_MED, **_UNIT),
+        ],
+        "terrace_stone": [
+            _tile(name="md_stairblock_01", **_MED, **_UNIT),
+        ],
         # Battlements, on the outer ring only, so the middle of the rampart
         # stays walkable as a wall-walk.
         #

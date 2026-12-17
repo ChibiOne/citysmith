@@ -379,10 +379,26 @@ def build_town(
         # the town's ground top per cell, in tiles above its grade-0, for a
         # board laid round it to meet (row-major, z then x)
         grade = palette.require("floor").size_y
+        # and a letter per cell for a picture of it: b building, w town wall
+        # or gate, s street, lane, plaza or court, f field, ~ water, g ground
+        from . import raster as R
+        ways = {R.STREET, R.LANE, R.PLAZA, R.COURT, R.PIER}
+        gates = set(getattr(tm, "gates", ()) or ())
+
+        def letter(x, z):
+            if tm.building[z][x]:
+                return "b"
+            if tm.wall[z][x] or (x, z) in gates:
+                return "w"
+            s = tm.surface[z][x]
+            return ("s" if s in ways else "f" if s == R.FIELD
+                    else "~" if s == R.WATER else "g")
         pathlib.Path(relief_levels_out).write_text(json.dumps({
             "width": tm.width, "depth": tm.depth,
             "top": [round(grade + terraces.lift((x, z)), 2)
                     for z in range(tm.depth) for x in range(tm.width)],
+            "plan": ["".join(letter(x, z) for x in range(tm.width))
+                     for z in range(tm.depth)],
         }) + "\n", encoding="utf-8")
     if board_water and builder.waterlines:
         # in the slabs' own heights, which is what the board's water is set in

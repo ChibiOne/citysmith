@@ -178,3 +178,28 @@ def test_no_house_is_sunk_beside_a_lane_that_climbed_past_it():
                     continue
                 limit = RL.BURY_SLOP if m in _ways(tm) else 0
                 assert rel.level[m] - rel.building[bid] <= limit, (bid, m)
+
+
+def test_a_datum_puts_the_ground_at_absolute_heights():
+    """A slice laid into a battle map stands at the board's heights, not its own."""
+    tm = R.TileMap.blank(4, 2, "datum")
+    feet = [[110.0] * 4, [110.0] * 4]
+    rel = RL.plan(tm, feet, datum_ft=100.0)
+    # 10 ft over the datum is two tiles: eight courses, and nothing renormalised to zero
+    assert set(rel.level.values()) == {8}
+
+
+def test_a_board_slice_fills_its_edge_down_to_the_board_and_has_no_fringe():
+    tm = _town()
+    rel = RL.plan(tm, _slope(tm, 1.0), datum_ft=100.0)
+    low = 0.25
+    rel.edge = {(x, z): low for x in range(-1, tm.width + 1) for z in range(-1, tm.depth + 1)
+                if not tm.inside(x, z)}
+    b = build_from_tilemap(tm, _real(), storeys=2, relief=rel)
+    land = [p for p, layer in zip(b.placements, b.layer_of) if layer == LANDSCAPE]
+    top, bottom = RL.ground_columns(land, b.byid)
+    edge_cells = [(x, z) for x in (0, tm.width - 1) for z in range(tm.depth)]
+    assert all((x, z) in top for x, z in edge_cells), "no ragged bites in a slice"
+    assert all(bottom[c] <= low + 1e-6 for c in edge_cells), "the edge goes down to the board's ground"
+    built = [p for p, layer in zip(b.placements, b.layer_of) if layer == STRUCTURE]
+    assert RL.check(land, built, b.byid, tm, edge=rel.edge)[0].startswith("[ OK ]")

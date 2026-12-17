@@ -466,6 +466,9 @@ def cmd_build(args) -> int:
             print(f"  board water: no water tiles; set the board's water level to {levels} tiles to fill the beds")
         elif stage == "relief":
             print(f"  {f['relief'].summary()}")
+        elif stage == "frame":
+            dx, dy, dz = f["shift"]
+            print(f"  slab frame: map cell (x, z) at height y is slab ({dx:+g}+x, {dy:+g}+y, {dz:+g}+z)")
         elif stage == "npc_manifest":
             print(f"  wrote {f['path']}  ({f['posts']} post(s))")
 
@@ -482,6 +485,9 @@ def cmd_build(args) -> int:
             per_building=args.per_building, by_region=args.by_region,
             multi_slab=args.multi_slab, board_water=args.board_water,
             relief=args.relief, relief_exaggerate=args.relief_exaggerate,
+            relief_datum=args.relief_datum, relief_board_step=args.relief_board_step,
+            relief_levels_out=args.relief_levels_out,
+            relief_base_edges=tuple(e for e in (args.relief_base_edges or "").split(",") if e),
             raster_scale=args.scale, progress=show,
         )
     except SlabError as exc:
@@ -1171,6 +1177,20 @@ def build_parser() -> argparse.ArgumentParser:
                         "cells, and every exposed face is filled")
     c.add_argument("--relief-exaggerate", type=float, default=1.0, metavar="N",
                    help="multiply the ground's rise by N (default 1, true scale)")
+    c.add_argument("--relief-datum", type=float, default=None, metavar="FT",
+                   help="the height, in the ground file's feet, whose ground "
+                        "stands at grade (default: the town's lowest ground)")
+    c.add_argument("--relief-board-step", type=float, default=None, metavar="FT",
+                   help="the town is a slice of a board whose ground steps "
+                        "every FT feet (DungeonSlabForge battle maps: 2.5): no "
+                        "ragged edge, and edge fill goes down to that ground. "
+                        "Needs --relief-datum")
+    c.add_argument("--relief-base-edges", default=None, metavar="x0,x1,z0,z1",
+                   help="with --relief-board-step: the crop's sides that are "
+                        "the board's own edge, where the fill goes down to the "
+                        "board's base instead of to its ground")
+    c.add_argument("--relief-levels-out", default=None, metavar="FILE",
+                   help="write the town's ground top per cell (tiles) as JSON")
     c.add_argument("--by-region", action="store_true",
                    help="one slab per map region with every layer in it, to "
                         "be tiled onto blank board: nothing is ever pasted "

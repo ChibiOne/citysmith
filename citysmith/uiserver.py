@@ -621,6 +621,14 @@ def _pipeline_line(stage: str, fields: dict) -> str:
         return f"chunk budget: {fields['assets']:,} assets (from board size)"
     if stage == "npc_manifest":
         return f"wrote {fields['path']}  ({fields['posts']} post(s))"
+    if stage == "relief":
+        return fields["relief"].summary()
+    if stage == "frame":
+        dx, dy, dz = fields["shift"]
+        return f"slab frame: map cell (x, z) at height y is slab ({dx:+g}+x, {dy:+g}+y, {dz:+g}+z)"
+    if stage == "board_water":
+        levels = ", ".join(f"{y:g}" for y in fields["levels"])
+        return f"board water: no water tiles; set the board's water level to {levels} tiles to fill the beds"
     raise KeyError(stage)
 
 

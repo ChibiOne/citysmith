@@ -1096,6 +1096,9 @@ class Builder:
 
         dx, dy, dz = _whole_tile_shift(raw, self.byid)
         self.y_shift = dy
+        #: The whole translation from map cells to slab coordinates, so a
+        #: caller laying the chunks into a bigger frame can undo it.
+        self.shift = (dx, dy, dz)
         slab = raw.translated(dx, dy, dz)
 
         # The grid is anchored on tile placements only. Props overhang their
@@ -7777,7 +7780,8 @@ def build_from_tilemap(
     # On sloping ground every landscape pass reads the rise as a negative drop,
     # and the structure passes, which all build on ``top``, are lifted after.
     if relief is not None:
-        taper = relief.drops(taper)
+        # A slice laid into a board has no fringe: the board's ground goes on.
+        taper = relief.drops({} if relief.edge is not None else taper)
     # An NPC mark replaces the cell it stands on rather than covering it, so
     # `_lay_npc_marks` clears the cell first -- and a 2x2 grass block cleared
     # by one of its four cells takes the other three away with it. The terrain

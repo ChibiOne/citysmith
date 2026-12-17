@@ -50,6 +50,12 @@ STAGES = {
     "budget": ("assets",),
     # The NPC manifest is written. `path`, and how many `posts` are in it.
     "npc_manifest": ("path", "posts"),
+    # The town's terraces on sloping ground (`--relief`). `relief` is a relief.Relief.
+    "relief": ("relief",),
+    # The whole-tile `shift` from map cells to slab coordinates, (dx, dy, dz).
+    "frame": ("shift",),
+    # `--board-water`: the board water `levels` that fill the dug beds.
+    "board_water": ("levels",),
 }
 
 
@@ -248,6 +254,10 @@ def build_town(
     board_water: bool = False,
     relief: str | None = None,
     relief_exaggerate: float = 1.0,
+    relief_datum: float | None = None,
+    relief_board_step: float | None = None,
+    relief_levels_out: str | None = None,
+    relief_base_edges: tuple[str, ...] = (),
     raster_scale: int = 3,
     progress=None,
 ) -> BuildResult:
@@ -285,6 +295,7 @@ def build_town(
     out_dir = pathlib.Path(out_dir)
 
     tm = rasterize(layout, bridges=bridges)
+    whole = tm
     if crop is not None:
         tm = tm.crop(*crop)
     say("rasterized", tilemap=tm)
@@ -300,8 +311,34 @@ def build_town(
     terraces = None
     if relief is not None:
         from . import relief as relief_mod
-        terraces = relief_mod.plan(
-            tm, relief_mod.load_ground(relief, tm), exaggerate=relief_exaggerate)
+        # The ground file covers the whole town; a crop takes its own part of
+        # it, and the cells round the crop for a board's edge.
+        feet = relief_mod.load_ground(relief, whole)
+        x0, z0 = (max(0, min(crop[0], whole.width - 1)),
+                  max(0, min(crop[1], whole.depth - 1))) if crop else (0, 0)
+        at = lambda x, z: feet[min(whole.depth - 1, max(0, z + z0))][  # noqa: E731
+            min(whole.width - 1, max(0, x + x0))]
+        mine = [[at(x, z) for x in range(tm.width)] for z in range(tm.depth)]
+        terraces = relief_mod.plan(tm, mine, exaggerate=relief_exaggerate,
+                                   datum_ft=relief_datum)
+        if relief_board_step is not None:
+            if relief_datum is None:
+                raise ValueError("a board edge needs --relief-datum: the board's heights are absolute")
+            step = relief_board_step
+            grade = palette.require("floor").size_y
+            # Past a side that is the board's own edge there is no ground at
+            # all: the fill goes down to the board's base (y = 0), as the
+            # board's own edges do.
+            def beyond(x, z):
+                return (("x0" in relief_base_edges and x < 0)
+                        or ("x1" in relief_base_edges and x >= tm.width)
+                        or ("z0" in relief_base_edges and z < 0)
+                        or ("z1" in relief_base_edges and z >= tm.depth))
+            terraces.edge = {
+                (x, z): 0.0 if beyond(x, z) else
+                grade + (round(at(x, z) / step) * step - relief_datum) / relief_mod.TILE_FEET
+                for x in range(-1, tm.width + 1) for z in range(-1, tm.depth + 1)
+                if not tm.inside(x, z)}
         say("relief", relief=terraces)
 
     builder = build.build_from_tilemap(
@@ -337,6 +374,16 @@ def build_town(
         # that a reviewer can see.
         register=not multi_slab,
     )
+    say("frame", shift=getattr(builder, "shift", (0, 0, 0)))
+    if terraces is not None and relief_levels_out:
+        # the town's ground top per cell, in tiles above its grade-0, for a
+        # board laid round it to meet (row-major, z then x)
+        grade = palette.require("floor").size_y
+        pathlib.Path(relief_levels_out).write_text(json.dumps({
+            "width": tm.width, "depth": tm.depth,
+            "top": [round(grade + terraces.lift((x, z)), 2)
+                    for z in range(tm.depth) for x in range(tm.width)],
+        }) + "\n", encoding="utf-8")
     if board_water and builder.waterlines:
         # in the slabs' own heights, which is what the board's water is set in
         say("board_water", levels=sorted(round(y + builder.y_shift, 2) for y in builder.waterlines))
@@ -437,7 +484,7 @@ def build_town(
                 if layer == build.LANDSCAPE]
         built = [p for p, layer in zip(builder.placements, builder.layer_of)
                  if layer == build.STRUCTURE]
-        for line in relief_check(land, built, builder.byid, tm):
+        for line in relief_check(land, built, builder.byid, tm, edge=terraces.edge):
             if not line.startswith("[ OK ]"):
                 level = "fail" if line.startswith("[FAIL]") else "warn"
                 report.add(level, "relief", line.split("] ", 1)[1])

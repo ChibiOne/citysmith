@@ -561,7 +561,9 @@ def test_every_pipeline_stage_has_a_line():
     stubs = {"tilemap": type("T", (), {"summary": lambda self: "tiles"})(),
              "population": type("P", (), {"summary": lambda self: "folk"})(),
              "assets": 9000, "path": pathlib.Path("out/x-npcs.json"),
-             "posts": 4}
+             "posts": 4,
+             "relief": type("R", (), {"summary": lambda self: "relief"})(),
+             "shift": (2, 1, 2), "levels": [1.25]}
     for stage, fields in STAGES.items():
         line = uiserver._pipeline_line(stage, {f: stubs[f] for f in fields})
         assert line and isinstance(line, str), stage

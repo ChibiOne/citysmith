@@ -175,6 +175,7 @@ DEFAULT_REPORT = """Pinfold: 30x30 tiles (150x150 ft)
   0 wall cells, 0 gate cells, 4 buildings with doors
   npcs: 0 guard(s), 1 working, 3 off duty
   chunk budget: 9,000 assets (from board size)
+  slab frame: map cell (x, z) at height y is slab (+1+x, +1+y, +0+z)
   wrote {npcs}  (4 post(s))
 
 925 assets in 2 chunk(s)
@@ -238,6 +239,7 @@ review a change: a new roof does not need 20,000 grass tiles laid again.
 TILED_REPORT = """Pinfold: 30x30 tiles (150x150 ft)
   surfaces: 638 ground, 128 floor, 96 street, 38 plaza
   0 wall cells, 0 gate cells, 4 buildings with doors
+  slab frame: map cell (x, z) at height y is slab (+1+x, +1+y, +0+z)
 
 918 assets in 7 chunk(s)
 
@@ -382,7 +384,7 @@ def test_progress_only_reports_stages_it_documents(tmp_path):
         _layout(tmp_path), palette=_Palette(), out_dir=tmp_path / "out",
         stem="pin", progress=lambda stage, **f: seen.append((stage, set(f))))
 
-    assert [s for s, _ in seen] == ["rasterized", "npcs", "budget",
+    assert [s for s, _ in seen] == ["rasterized", "npcs", "budget", "frame",
                                     "npc_manifest"]
     for stage, fields in seen:
         assert fields == set(pipeline.STAGES[stage])

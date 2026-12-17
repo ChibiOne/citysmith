@@ -87,6 +87,12 @@ class Relief:
     #: The raw ground, in courses (float), for reporting how far the terraces
     #: stray from it.
     raw: dict[tuple[int, int], float] = field(default_factory=dict)
+    #: When the town is a slice laid into a bigger board (DungeonSlabForge's
+    #: Azgaar battle maps), the board's ground top, in tiles, at each cell just
+    #: outside the map. Then the map has no ragged fringe and no fall at its
+    #: edge -- the board's ground carries on there -- and the fill under an edge
+    #: cell goes down to the board's ground rather than to the town's lowest.
+    edge: dict[tuple[int, int], float] | None = None
 
     def lift(self, cell: tuple[int, int]) -> float:
         """How far, in tiles, the ground at ``cell`` stands above grade."""
@@ -189,12 +195,17 @@ def _components(cells: set) -> dict:
 
 
 def plan(tm, feet: list[list[float]], *, exaggerate: float = 1.0,
-         course: float = COURSE) -> Relief:
-    """Choose a level for every cell. See the module docstring for the order."""
+         course: float = COURSE, datum_ft: float | None = None) -> Relief:
+    """Choose a level for every cell. See the module docstring for the order.
+
+    Levels count from the town's lowest ground, unless ``datum_ft`` says which
+    height is level 0 (ground top at grade): a slice of a town on a battle map
+    has to stand at the board's own heights.
+    """
     from . import raster as R
     from .build import footprints
 
-    low = min(min(row) for row in feet)
+    low = min(min(row) for row in feet) if datum_ft is None else datum_ft
     raw = {(x, z): (feet[z][x] - low) / TILE_FEET * exaggerate / course
            for z in range(tm.depth) for x in range(tm.width)}
     level: dict[tuple[int, int], int] = {}
@@ -289,7 +300,7 @@ def plan(tm, feet: list[list[float]], *, exaggerate: float = 1.0,
         if against:
             level[c] = min(level[c], min(against))
 
-    base = min(level.values())
+    base = min(level.values()) if datum_ft is None else 0
     if base:
         level = {c: v - base for c, v in level.items()}
         building = {b: v - base for b, v in building.items()}
@@ -375,12 +386,14 @@ def skirt(b, tm, relief: Relief, drops: dict[tuple[int, int], float | None],
                     floor_of[(cx, cz)] = min(floor_of.get((cx, cz), math.inf), p.y)
 
     base = min(t for c in floor_of if (t := top(c)) is not None)
+    edge = relief.edge or {}
     laid = 0
     for (x, z), bottom in sorted(floor_of.items()):
         if tm.surface[z][x] in (R.WATER, R.PIER):
             continue
         tops = [top(n) for n in ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1))]
-        need = min((base if t is None else t) for t in tops)
+        need = min((edge.get(n, base) if t is None else t)
+                   for n, t in zip(((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)), tops))
         if need >= bottom - 1e-6:
             continue
         hard = (tm.building[z][x] or tm.wall[z][x]
@@ -436,7 +449,8 @@ def ground_columns(placements, byid):
 
 
 def check(ground_placements, structure_placements, byid, tm, *,
-          step: float = STREET_STEP * COURSE) -> list[str]:
+          step: float = STREET_STEP * COURSE,
+          edge: dict[tuple[int, int], float] | None = None) -> list[str]:
     """What is wrong with a terraced town, read off its geometry.
 
     * **gaps** -- a cell whose ground stands above a neighbour's but whose
@@ -463,7 +477,8 @@ def check(ground_placements, structure_placements, byid, tm, *,
     for (x, z), g in ground.items():
         if tm.surface[z][x] in (R.WATER, R.PIER):
             continue
-        need = min(ground.get(n, base)
+        # off the map: the lowest ground on it, or a board's ground (`edge`)
+        need = min(ground.get(n, (edge or {}).get(n, base))
                    for n in ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)))
         if bottom[(x, z)] > need + 1e-6:
             gaps += 1

@@ -203,3 +203,56 @@ def test_a_board_slice_fills_its_edge_down_to_the_board_and_has_no_fringe():
     assert all(bottom[c] <= low + 1e-6 for c in edge_cells), "the edge goes down to the board's ground"
     built = [p for p, layer in zip(b.placements, b.layer_of) if layer == STRUCTURE]
     assert RL.check(land, built, b.byid, tm, edge=rel.edge)[0].startswith("[ OK ]")
+
+
+def _shops() -> R.TileMap:
+    """`_town`'s street, its houses two-storey shops: buildings that get a porch over the door."""
+    layout = Layout(name="slope-shops")
+    layout.width, layout.depth = 60.0, 40.0
+    for i in range(4):
+        x = 6 + i * 10
+        layout.buildings.append(LayoutBuilding(
+            id=f"shop-{i + 1:04d}",
+            ring=[(x, 12), (x + 6, 12), (x + 6, 18), (x, 18)],
+            kind="shop", floors=2,
+        ))
+    tm = R.rasterize(layout)
+    for x in range(2, 52):
+        for z in (19, 20):
+            tm.surface[z][x] = R.STREET
+            tm.street_class[z][x] = R.CART_ROAD
+    for bid, cells in _footprints(tm).items():
+        x = min(cx for cx, _ in cells) + 2
+        z = max(cz for _, cz in cells)
+        tm.doors[bid] = [(x, z, "s")]
+        tm.floors[bid] = 3  # a porch needs a storey above it (frontage may take one away)
+    return tm
+
+
+def test_a_porch_hood_sits_on_its_door_on_a_slope():
+    """The hood's low edge is the top of the door it shelters, on whatever terrace its building stands.
+
+    It used to seat 2.5 tiles above the street in front -- half a tile over the door on flat ground, and
+    on a slope as far off again as the door's terrace was from the street (seen in game on a hillside city: hoods
+    halfway up the front of the house).
+    """
+    from citysmith.build import cell_of
+
+    tm = _shops()
+    rel = RL.plan(tm, _slope(tm))
+    b = build_from_tilemap(tm, _real(), storeys=3, relief=rel)
+    sides = {"s": (0, 1)}
+    seen = 0
+    for bid, ((x, z, side),) in tm.doors.items():
+        dx, dz = sides[side]
+        mine = [(p, b.byid[p.asset_id]) for p, g in zip(b.placements, b.group_of) if g == bid]
+        door = [(p, a) for p, a in mine if "door" in a.name.lower() and cell_of(p, a) == (x, z)]
+        hood = [(p, a) for p, a in mine if "roof" in (a.name + " " + str(getattr(a, "group_tag", ""))).lower()
+                and cell_of(p, a) == (x + dx, z + dz)]
+        assert door, f"{bid}: no door at {x},{z}"
+        assert len(hood) == 1, f"{bid}: {len(hood)} hoods outside the door"
+        (dp, da), (hp, _) = door[0], hood[0]
+        assert abs(hp.y - (dp.y + da.size_y)) < 0.05, f"{bid}: hood at {hp.y}, door top at {dp.y + da.size_y}"
+        seen += 1
+    assert seen == 4
+    assert len({rel.building[bid] for bid in tm.doors}) > 1, "the shops have to stand on different terraces to prove it"

@@ -8778,15 +8778,33 @@ def _stack_trade_goods(b: Builder, tm, scatter: "Scatter", rng, grade: float,
     return placed
 
 
+def _door_sill(b: Builder, bid: str, grade: float,
+               taper: dict[tuple[int, int], float | None], cell: tuple[int, int]) -> float | None:
+    """The height a building's door stands at: its own terrace on a terraced town, else the ground outside it.
+
+    The porch, the sign and the lantern hang off the door, so they go up and down with it. They are laid after
+    the shells are lifted onto their terraces and are not lifted themselves, and they used to read the street
+    in front instead -- on a hillside city's slopes a door can be several courses off its street, and the hoods hung
+    halfway up the front of the house (seen in game). None where the ground outside is not laid.
+    """
+    relief = getattr(b, "relief", None)
+    if relief is not None and bid in relief.building:
+        return grade + relief.building[bid] * relief.course
+    drop = taper.get(cell, 0.0)
+    return None if drop is None else grade - drop
+
+
 def _build_porches(b: Builder, tm, grade: float,
                    taper: dict[tuple[int, int], float | None],
                    storey_h: float, max_floors: int) -> int:
     """Roof the cell outside the primary door of each public building.
 
     Every building is otherwise one flat-topped mass, and an entrance reads
-    as a hole punched in a wall. The porch sits high enough to clear the
-    signs hung on the same facade -- they occupy up to 2.65, so anything
-    lower would have its sign silently dropped for overlapping it.
+    as a hole punched in a wall. The hood's low edge is the top of the door --
+    a door fills the ground storey -- and it slopes up to the wall, so against
+    the facade, where the sign hangs (up to 2.65 over the sill), it is clear
+    of it. It used to sit half a tile higher still, measured from the street
+    rather than the door: on a slope, halfway up the house (seen in game).
     """
     built = 0
     for bid, doors in sorted(tm.doors.items()):
@@ -8823,11 +8841,11 @@ def _build_porches(b: Builder, tm, grade: float,
             continue
         if tm.building[oz][ox] or tm.wall[oz][ox]:
             continue
-        drop = taper.get((ox, oz), 0.0)
-        if drop is None:
+        sill = _door_sill(b, bid, grade, taper, (ox, oz))
+        if sill is None:
             continue
         # Slopes away from the wall it is attached to.
-        b.add(place_tile(piece, ox, oz, grade - drop + storey_h + 0.5,
+        b.add(place_tile(piece, ox, oz, sill + storey_h,
                          (ROOF_EDGE_ROT[side] + edge_off) % 24))
         built += 1
     return built
@@ -8863,15 +8881,15 @@ def _hang_lanterns(b: Builder, tm, scatter: "Scatter", grade: float,
         ox, oz = x + dx, z + dz
         if not tm.inside(ox, oz) or tm.building[oz][ox] or tm.wall[oz][ox]:
             continue
-        drop = taper.get((ox, oz), 0.0)
-        if drop is None:
+        sill = _door_sill(b, bid, grade, taper, (ox, oz))
+        if sill is None:
             continue
         # Against the facade and off to one side, clear of the doorway --
         # the same placement the sign uses, so a building can never get both
         # in the same square.
         cx = ox + 0.5 - dx * 0.34 + (0.32 if dx == 0 else 0.0)
         cz = oz + 0.5 - dz * 0.34 + (0.32 if dz == 0 else 0.0)
-        if scatter.one(lantern, cx, cz, grade - drop + LANTERN_Y,
+        if scatter.one(lantern, cx, cz, sill + LANTERN_Y,
                        _SIDE_ROT[side]):
             hung += 1
     return hung
@@ -8901,14 +8919,14 @@ def _hang_signs(b: Builder, tm, scatter: "Scatter", grade: float,
         ox, oz = x + dx, z + dz
         if not (0 <= ox < tm.width and 0 <= oz < tm.depth):
             continue
-        drop = taper.get((ox, oz), 0.0)
-        if drop is None:
+        sill = _door_sill(b, bid, grade, taper, (ox, oz))
+        if sill is None:
             continue
         sign = signs[zlib.crc32(bid.encode()) % len(signs)]
         # Just off the facade, and to one side so it does not block the door.
         cx = ox + 0.5 - dx * 0.3 + (0.3 if dx == 0 else 0.0)
         cz = oz + 0.5 - dz * 0.3 + (0.3 if dz == 0 else 0.0)
-        scatter.one(sign, cx, cz, grade - drop + 1.4, _SIDE_ROT[side])
+        scatter.one(sign, cx, cz, sill + 1.4, _SIDE_ROT[side])
 
 
 #: A stall row repeats every third line across the square: one line of

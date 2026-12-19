@@ -6836,6 +6836,12 @@ def _roof_rings(cells: set[tuple[int, int]],
                 if n in cells and n not in rings:
                     nxt.append(n)
         frontier, depth = nxt, depth + 1
+    # A part walled in by taller neighbours on every side has no eave to flood
+    # in from and would be left unringed (a `KeyError` downstream, Feychurch).
+    # With nowhere to shed into, it is roofed as a plain hip of its own.
+    left = cells - rings.keys()
+    if left and against:
+        rings.update(_roof_rings(left))
     return rings
 
 

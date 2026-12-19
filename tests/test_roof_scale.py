@@ -1130,3 +1130,20 @@ def test_a_wing_between_taller_neighbours_is_ringed_the_same_for_guard_and_roof(
     assert _sloped_cells(grid, _roof_rings(grid))
     assert not _sloped_cells(grid, _roof_rings(grid, coarse))
     assert _coarse_against(against, ox, oz, 1) == frozenset(against)
+
+
+def test_a_wing_walled_in_on_every_side_still_gets_a_roof():
+    # A 2x2 wing with taller buildings on all four sides has no eave to flood
+    # in from, and `_roof_rings` used to return nothing for it -- `KeyError`
+    # in `_sloped_cells` on Feychurch (seed 6896077). With nowhere to shed
+    # into, it is roofed as a plain hip, the way it would be standing alone.
+    from citysmith.build import _roof_rings, _sloped_cells
+    grid = _rect(2, 2)
+    against = frozenset({(x, z) for x in range(-1, 3) for z in range(-1, 3)} - grid)
+    rings = _roof_rings(grid, against)
+    assert rings == _roof_rings(grid)
+    _sloped_cells(grid, rings)
+    # Only the walled-in part falls back: a wing with one open side still
+    # rises into the masonry on the others.
+    open_side = against - {(x, -1) for x in range(2)}
+    assert _roof_rings(grid, open_side) == {(0, 0): 0, (1, 0): 0, (0, 1): 1, (1, 1): 1}

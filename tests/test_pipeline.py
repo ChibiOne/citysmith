@@ -126,16 +126,22 @@ def _run(tmp_path, monkeypatch, capsys, *flags) -> str:
 
 
 def _expected(template: str, out_dir: pathlib.Path) -> str:
-    """The golden with this run's paths in it.
+    """The golden with this run's paths and largest slab size in it.
 
-    The paths are the only thing left as a placeholder: they are the machine's
-    and the separator is the platform's, so pinning them would pin neither the
-    build nor the report.
+    The paths are the machine's and the separator is the platform's, so
+    pinning them would pin neither the build nor the report. The largest
+    slab's compressed size is the deflate build's: the same placements
+    compressed to 2,343 bytes on the machine this was pinned on and 2,274 on
+    another, every other line identical, so it is read off the slabs this run
+    wrote -- the artifact, not a number from someone else's machine.
     """
+    largest = max(len(f.read_text().strip()) * 3 // 4
+                  for f in out_dir.glob("pin*.slab.txt"))
     return template.format(
         npcs=out_dir / "pin-npcs.json",
         svg=out_dir / "city-raster.svg",
         out=out_dir,
+        largest=f"{largest:,}",
     )
 
 
@@ -193,7 +199,7 @@ DEFAULT_REPORT = """Pinfold: 30x30 tiles (150x150 ft)
 [ok  ] vehicle width: main street 96/96 tiles hold 4 (20 ft), lane 38/38 tiles hold 2 (10 ft); 0 of 96 through-route tiles (0.0%) are under 3 tiles (15 ft), where a 10 ft cart cannot get past a pedestrian
 [ok  ] board size: 30x30 tiles (150x150 ft) fits the 2000x2000 board
 [ok  ] asset budget: 925 assets = 0.1% of the 1,000,000 per-board limit
-[ok  ] slab export: 2 slab paste(s), largest 2,343 compressed bytes (cap 30,720)
+[ok  ] slab export: 2 slab paste(s), largest {largest} compressed bytes (cap 30,720)
 [ok  ] cart clearance: 0 of 120 through-route tiles (0.0%) have an open cross-section under 3 tiles (15 ft) -- a building overlapping a widened street re-narrows it, and a 10 ft cart cannot pass there
 [ok  ] gabled ends: none here; no quarters to key on, so every ridge is hipped -- a crop rarely clusters enough to have any
 [ok  ] chimneys: none; nothing here is roofed
@@ -255,7 +261,7 @@ TILED_REPORT = """Pinfold: 30x30 tiles (150x150 ft)
 [ok  ] vehicle width: main street 96/96 tiles hold 4 (20 ft), lane 38/38 tiles hold 2 (10 ft); 0 of 96 through-route tiles (0.0%) are under 3 tiles (15 ft), where a 10 ft cart cannot get past a pedestrian
 [ok  ] board size: 30x30 tiles (150x150 ft) fits the 2000x2000 board
 [ok  ] asset budget: 918 assets = 0.1% of the 1,000,000 per-board limit
-[ok  ] slab export: 7 slab paste(s), largest 675 compressed bytes (cap 30,720)
+[ok  ] slab export: 7 slab paste(s), largest {largest} compressed bytes (cap 30,720)
 [ok  ] cart clearance: 0 of 120 through-route tiles (0.0%) have an open cross-section under 3 tiles (15 ft) -- a building overlapping a widened street re-narrows it, and a 10 ft cart cannot pass there
 [ok  ] gabled ends: none here; no quarters to key on, so every ridge is hipped -- a crop rarely clusters enough to have any
 [ok  ] chimneys: none; nothing here is roofed

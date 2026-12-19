@@ -30,6 +30,10 @@ from __future__ import annotations
 import json
 import pathlib
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .verify import Report as _VerifyReport
 
 from . import build, render
 from .build import DEFAULT_CHUNK_TILES
@@ -145,7 +149,7 @@ class BuildResult:
     npc_manifest: pathlib.Path | None = None
     multislab: pathlib.Path | None = None
     #: A verify.Report. Its ``findings`` are Finding objects, not strings.
-    report: object = None
+    report: _VerifyReport | None = None
     #: True when the map was cut by region (every layer in each chunk) rather
     #: than by layer. It decides how the chunks are pasted, so it is reported.
     by_region: bool = False

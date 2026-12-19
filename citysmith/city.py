@@ -181,12 +181,12 @@ class City:
             wall_rect=rect(data.get("wall_rect")),
             gates=[tuple(g) for g in data.get("gates", [])],
         )
-        city.districts = [District(d["name"], d["kind"], rect(d["rect"])) for d in data["districts"]]
-        city.streets = [Street(s["name"], rect(s["rect"]), s.get("major", False)) for s in data["streets"]]
+        city.districts = [District(d["name"], d["kind"], Rect(**d["rect"])) for d in data["districts"]]
+        city.streets = [Street(s["name"], Rect(**s["rect"]), s.get("major", False)) for s in data["streets"]]
         city.buildings = [
             Building(
                 id=b["id"], name=b["name"], kind=b["kind"], district=b["district"],
-                rect=rect(b["rect"]), floors=b.get("floors", 1),
+                rect=Rect(**b["rect"]), floors=b.get("floors", 1),
                 entrance=b.get("entrance", "s"), hook=b.get("hook", ""),
                 owner=b.get("owner", ""),
             )
@@ -386,6 +386,7 @@ def generate(params: CityParams | None = None, seed: int = 0) -> City:
 
     used_street_names: set[str] = set()
     for street_rect, major in streets:
+        sname: str = ""
         for _ in range(12):
             sname = _names.street_name(rng)
             if sname not in used_street_names:

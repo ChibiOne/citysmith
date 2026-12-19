@@ -823,7 +823,7 @@ def match_near(marks: Sequence[Mark],
             d = math.hypot(m.u - expect[0], m.v - expect[1])
             if best_d is None or d < best_d:
                 best, best_d = j, d
-        if best is None or best_d > max_px:
+        if best is None or best_d is None or best_d > max_px:
             problems.append(
                 f"the mark at {centre} was predicted at "
                 f"({expect[0]:.0f}, {expect[1]:.0f}) and the nearest blob is "

@@ -487,6 +487,7 @@ def cmd_build(args) -> int:
     print(f"\n{result.assets_emitted:,} assets in {len(result.chunks)} chunk(s)"
           + (f"; {len(result.skipped)} open-country chunk(s) skipped "
              f"({result.assets_skipped:,} assets)" if result.skipped else ""))
+    assert result.report is not None  # build_town always sets report before returning
     print("\n" + result.report.text())
 
     print(f"\n  wrote {result.raster_svg}  "
@@ -837,11 +838,13 @@ def cmd_boards(args) -> int:
     board = record.board if record else scene.board
     print(f"{status} {board}")
     if status == boards.STALE:
+        assert record is not None  # STALE status always has a record
         print(f"  the board holds the build of {record.last_entered}; the files "
               f"on disk have changed since.")
         print("  Reuse it as it is, or -Rebuild onto a second board. Nothing "
               "here deletes the first.")
     if status == boards.MOVED:
+        assert record is not None  # MOVED status always has a record
         print(f"  recorded at {record.centroid}, this scene is at "
               f"{scene.centroid} -- the town was re-imported and "
               f"{scene.building_id!r} may not be the same building.")
@@ -1001,7 +1004,7 @@ def cmd_pipeline(args) -> int:
 # -- argument parsing ---------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="citysmith", description=__doc__.split("\n")[0])
+    p = argparse.ArgumentParser(prog="citysmith", description=(__doc__ or "").split("\n")[0])
     p.add_argument("--catalog", default="catalog.json", help="asset catalog path")
     p.add_argument("--talespire-path", default=None, help="TaleSpire install dir")
     p.add_argument("--out-dir", default=str(DEFAULT_OUT), help="output directory")

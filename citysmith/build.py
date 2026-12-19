@@ -44,6 +44,7 @@ from .city import Building, City, Rect
 from .palette import (Palette, deal_variant, gable_verge, role_variants,
                       segment_shape)
 from . import walls as W
+from .relief import lift_structure, skirt
 from .slab import MAX_COMPRESSED_BYTES, Placement, Slab, SlabError, encode
 
 #: Rotation steps per quarter turn (24 steps in a full turn).
@@ -868,6 +869,9 @@ class Builder:
         #: `field_wall` and `field_hedge` are shared with `_lay_fences`, so no
         #: asset id can say which pass placed one. Ask the pass.
         self.yard_pieces: int | None = None
+        #: How many blocks `relief.skirt` laid to close the faces a terrace
+        #: step exposes, or None on a flat build. Same reason as the two above.
+        self.relief_fill: int | None = None
         #: Which layer each placement belongs to, parallel to ``placements``.
         #: Recorded at ``add`` time because it is a property of the *pass* that
         #: emitted it, and nothing about a finished placement can recover it.
@@ -5981,7 +5985,9 @@ def _lay_roofs(b: Builder, tm, base_y: float, storey_h: float, max_floors: int,
                            or (carries and not _sloped_cells(
                                w_grid, _roof_rings(w_grid, _coarse_against(
                                    against, w_ox, w_oz, 2)))))
-                if not blocked:
+                # (a kit whose wide set lacks its side piece has no coarse
+                # roof to lay at all)
+                if w_side is not None and not blocked:
                     plan = (w_ox, w_oz, w_grid, w_side, w_corner, w_inner,
                             w_cap, w_side.size_y, woff[0], woff[1], 2)
 
@@ -8281,7 +8287,6 @@ def build_from_tilemap(
                         b.add(place_tile(upper, x, z, top + level * storey_h))
 
     if relief is not None:
-        from .relief import lift_structure
         lift_structure(b, tm, relief, shells_from)
     with b.layer(STRUCTURE):
         # Porches read the drop like the landscape does, so they are not lifted.
@@ -8315,7 +8320,6 @@ def build_from_tilemap(
         _lay_npc_marks(b, tm, npc_population, grade=floor.size_y, taper=taper)
 
     if relief is not None:
-        from .relief import skirt
         with b.layer(LANDSCAPE):
             b.relief_fill = skirt(b, tm, relief, taper, floor.size_y)
     return b

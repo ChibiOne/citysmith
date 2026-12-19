@@ -227,7 +227,7 @@ def render(cam: Camera, boxes: Sequence[Box], *,
         if bi not in seen:
             seen[bi] = len(seen)
         face["b"] = seen[bi]
-    shown = [None] * len(seen)
+    shown: list[dict | None] = [None] * len(seen)
     for bi, j in seen.items():
         b = boxes[bi]
         shown[j] = {"name": b.name, "kind": b.kind, "floors": b.floors,

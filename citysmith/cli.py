@@ -1171,7 +1171,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "of assets")
     c.add_argument("--relief", metavar="GROUND.json",
                    help="build the town on sloping ground: a height file from "
-                        "DungeonSlabForge's tools/forge/city-ground.mjs (feet "
+                        "Spirewright's tools/forge/city-ground.mjs (feet "
                         "per tile, centred on the town). Buildings get one "
                         "terrace each, streets step at most a course between "
                         "cells, and every exposed face is filled")
@@ -1182,7 +1182,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "stands at grade (default: the town's lowest ground)")
     c.add_argument("--relief-board-step", type=float, default=None, metavar="FT",
                    help="the town is a slice of a board whose ground steps "
-                        "every FT feet (DungeonSlabForge battle maps: 2.5): no "
+                        "every FT feet (Spirewright battle maps: 2.5): no "
                         "ragged edge, and edge fill goes down to that ground. "
                         "Needs --relief-datum")
     c.add_argument("--relief-base-edges", default=None, metavar="x0,x1,z0,z1",

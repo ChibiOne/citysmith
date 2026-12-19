@@ -5,7 +5,7 @@ used under the Apache License 2.0 (see `LICENSE`). The original README follows t
 notes, unchanged; everything in it still applies. The intent is to offer these changes
 back to the original project.
 
-Files changed from the original, on this `watabou` branch:
+Files changed from the original, on this `spirewright` branch:
 
 - modified: `citysmith/build.py`, `citysmith/cli.py`, `citysmith/mfcg.py`,
   `citysmith/palette.py`, `citysmith/pipeline.py`, `citysmith/raster.py`,
@@ -44,7 +44,7 @@ Prerequisites are the original's: TaleSpire installed (citysmith reads your own
 asset packs), Python 3.10 or newer, and no other dependencies.
 
 ```bash
-git clone -b watabou https://github.com/ChibiOne/citysmith.git
+git clone -b spirewright https://github.com/ChibiOne/citysmith.git
 cd citysmith
 pip install -e .
 python -m citysmith catalog build

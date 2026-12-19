@@ -1,7 +1,7 @@
 """A town on sloping ground: real heights in, terraces out.
 
 The rest of the build stands everything on one flat ``grade``. This module
-turns a height field (feet per tile, from Azgaar via DungeonSlabForge's
+turns a height field (feet per tile, from Azgaar via Spirewright's
 ``tools/forge/city-ground.mjs``) into a whole number of *courses* per cell, and
 the build then does three things with it:
 
@@ -38,7 +38,7 @@ leans on the one before:
   grid, so open country still sheets in 2x2 tiles.
 
 A TaleSpire paste rounds every tile to a quarter tile vertically (found in the
-DungeonSlabForge paste work), which is why the course is 0.25.
+Spirewright paste work), which is why the course is 0.25.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ class Relief:
     #: The raw ground, in courses (float), for reporting how far the terraces
     #: stray from it.
     raw: dict[tuple[int, int], float] = field(default_factory=dict)
-    #: When the town is a slice laid into a bigger board (DungeonSlabForge's
+    #: When the town is a slice laid into a bigger board (Spirewright's
     #: Azgaar battle maps), the board's ground top, in tiles, at each cell just
     #: outside the map. Then the map has no ragged fringe and no fall at its
     #: edge -- the board's ground carries on there -- and the fill under an edge

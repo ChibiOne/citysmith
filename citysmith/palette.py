@@ -984,7 +984,7 @@ MEDIEVAL = Style(
         ],
         # The faces of a town on sloping ground (`relief.skirt`): solid cubes
         # stacked under a cell that stands above its neighbour. Earth under open
-        # ground is the mossy block the DungeonSlabForge Azgaar boards build their
+        # ground is the mossy block the Spirewright Azgaar boards build their
         # own steps from, so a town matches the battle maps laid around it; stone
         # under a building, a street or a wall is a foundation, in the rampart's
         # own block.

@@ -78,7 +78,8 @@ import threading
 import time
 import traceback
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Literal, overload
 
 from . import camera
 from . import importers
@@ -357,6 +358,12 @@ _FIELDS = frozenset({
 }) | frozenset(IMPORT_OPTIONS)
 
 
+@overload
+def _int(body: dict, key: str, default: object, lo: int, hi: int, *,
+         nullable: Literal[True]) -> int | None: ...
+@overload
+def _int(body: dict, key: str, default: object, lo: int, hi: int, *,
+         nullable: Literal[False] = ...) -> int: ...
 def _int(body: dict, key: str, default, lo: int, hi: int, *, nullable=False):
     value = body.get(key, default)
     if value is None and nullable:
@@ -916,17 +923,19 @@ def catalog_palette_factory(catalog_path=None, install=None):
     A style the installed packs cannot supply fails the *job*, with the same
     sentences the command line prints, rather than 500ing a request.
     """
-    from .catalog import load_or_build
+    from .catalog import Catalog, load_or_build
     from .palette import Palette
 
-    cache: dict[str, object] = {}
+    _catalog: Catalog | None = None
     lock = threading.Lock()
 
     def factory(style: str, seed: int):
+        nonlocal _catalog
         with lock:
-            if "catalog" not in cache:
-                cache["catalog"] = load_or_build(catalog_path, install)
-        palette = Palette.named(cache["catalog"], style, seed)
+            if _catalog is None:
+                _catalog = load_or_build(catalog_path, install)
+        assert _catalog is not None  # assigned inside the lock above
+        palette = Palette.named(_catalog, style, seed)
         problems = palette.validate()
         if problems:
             raise PaletteError(
@@ -1273,7 +1282,7 @@ def preview_view(params: dict, *, config_path=None) -> dict:
             yr = math.radians(pose.yaw)
             side = -drag["dx"] / across
             ahead = drag["dy"] / along
-            pose = dataclasses.replace(
+            pose = replace(
                 pose,
                 fx=pose.fx + side * math.cos(yr) + ahead * math.sin(yr),
                 fz=pose.fz - side * math.sin(yr) + ahead * math.cos(yr))
@@ -1345,14 +1354,16 @@ _CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
+    # make_server always supplies a _Server; reads need the narrowed type
+    server: _Server  # pyright: ignore[reportIncompatibleVariableOverride]
     server_version = "citysmith"
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
     # -- plumbing -------------------------------------------------------------
 
-    def log_message(self, fmt, *args):  # noqa: A003 -- stdlib name
-        self.server.log(f"{self.address_string()} {fmt % args}")
+    def log_message(self, format, *args):  # noqa: A003 -- stdlib name
+        self.server.log(f"{self.address_string()} {format % args}")
 
     def _headers(self, code: int, ctype: str, length: int, extra=()) -> None:
         self.send_response(code)
@@ -1542,6 +1553,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         race that only shows up when somebody double-clicks, which is exactly
         when it matters.
         """
+        job: Job | None = None
         with self.server.jobs_lock:
             busy = next((j for j in self.server.jobs.values()
                          if j.state == "running"), None)
@@ -1551,6 +1563,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if busy is not None:
             self._error(409, self._BUSY[busy.kind])
             return
+        assert job is not None  # busy was None, so the assignment above ran
         thread = threading.Thread(
             target=target, args=(job, params), kwargs=kwargs,
             daemon=True, name=f"citysmith-{kind}-{job.id}")
@@ -1906,8 +1919,9 @@ def make_server(*, host: str = "127.0.0.1", port: int = 8765, out_dir="out",
     if paste_driver is None:
         paste_driver = pastedrive.Driver()
     if log is None:
-        def log(line: str) -> None:
+        def _log(line: str) -> None:
             print(f"  {line}", flush=True)
+        log = _log
 
     return _Server((LOOPBACK[host], port), _Handler, out_dir=out_dir,
                    roots=roots, palette_factory=palette_factory, log=log,

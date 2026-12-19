@@ -231,7 +231,7 @@ def build_town(
     layout,
     *,
     palette,
-    out_dir="out",
+    out_dir: str | pathlib.Path = "out",
     stem: str = "city",
     seed: int = 0,
     storeys: int = 3,

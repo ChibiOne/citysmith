@@ -161,7 +161,7 @@ def quarter_map(tm, *, min_lift: float = MIN_LIFT
     for z in range(tm.depth):
         for x in range(tm.width):
             gx, gz = int(x // cell), int(z // cell)
-            weight: Counter[str] = Counter()
+            weight: defaultdict[str, float] = defaultdict(float)
             for dx in (-1, 0, 1):
                 for dz in (-1, 0, 1):
                     for c, quarter in grid.get((gx + dx, gz + dz), ()):
@@ -171,7 +171,7 @@ def quarter_map(tm, *, min_lift: float = MIN_LIFT
                             # goes to the nearer one rather than to whichever
                             # has more buildings somewhere off in the distance.
                             weight[quarter] += (INFLUENCE_TILES - d) / INFLUENCE_TILES
-            out[(x, z)] = weight.most_common(1)[0][0] if weight else OUTSKIRTS
+            out[(x, z)] = max(weight, key=lambda k: weight[k]) if weight else OUTSKIRTS
     return out
 
 

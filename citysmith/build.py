@@ -536,6 +536,8 @@ def oriented_depth(a: tuple[float, ...], b: tuple[float, ...]) -> float:
 
 def collider_offset(asset: Asset, rot: int) -> tuple[float, float]:
     """Where the collider centre sits relative to the stored coordinate."""
+    assert asset.off_x is not None  # always set in Asset.__post_init__
+    assert asset.off_z is not None
     ox, oz = asset.off_x, asset.off_z
     if ((rot // _QUARTER) % 4) % 2:
         ox, oz = oz, ox
@@ -1141,16 +1143,16 @@ class Builder:
             boxmin[id(q)] = (bx0, bz0)
 
         group_of_moved: dict[int, str] = {}
-        anchors: dict[str, tuple[float, float]] = {}
+        group_anchors: dict[str, tuple[float, float]] = {}
         for pl, g in zip(self.placements, self.group_of):
             if not g:
                 continue
             q = moved[id(pl)]
             group_of_moved[id(q)] = g
             qx, qz = boxmin[id(q)]
-            ax, az = anchors.get(g, (qx, qz))
-            anchors[g] = (min(ax, qx), min(az, qz))
-        anchor_of = {pid: anchors[g] for pid, g in group_of_moved.items()}
+            ax, az = group_anchors.get(g, (qx, qz))
+            group_anchors[g] = (min(ax, qx), min(az, qz))
+        anchor_of = {pid: group_anchors[g] for pid, g in group_of_moved.items()}
 
         kept: list[SlabChunk] = []
         skipped: list[SlabChunk] = []
@@ -1895,6 +1897,7 @@ def volume_bounds(
             continue
         sx, sz = rotated_footprint(asset, p.rot)
         ox, oz = collider_offset(asset, p.rot)
+        assert asset.off_y is not None  # always set in Asset.__post_init__
         box = (
             (p.x + ox - sx / 2, p.x + ox + sx / 2),
             (p.y + asset.off_y - asset.size_y / 2,
@@ -2219,9 +2222,10 @@ def build_interior(
                 # doorway already breaks that run.
                 if rate and level == 0:
                     rate += 1
-                glazed = fabric.window is not None and rate and key % rate == 0
-                b.add(place_wall(fabric.window if glazed else ext_wall,
-                                 tx, tz, side, wall_y))
+                if fabric.window is not None and rate and key % rate == 0:
+                    b.add(place_wall(fabric.window, tx, tz, side, wall_y))
+                else:
+                    b.add(place_wall(ext_wall, tx, tz, side, wall_y))
 
         # Interior partitions on shared room edges, skipping doorways.
         # **Sorted**, because `_interior_walls` returns a set of
@@ -2721,6 +2725,8 @@ def _lay_terrain(b: Builder, tm, surface_role, grade: float,
     for z in range(0, tm.depth - 1, 2):
         for x in range(0, tm.width - 1, 2):
             s = surface_at(x, z)
+            if s is None:
+                continue
             quad = [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)]
 
             # Before every other test, including the water one: a block laid
@@ -2743,7 +2749,9 @@ def _lay_terrain(b: Builder, tm, surface_role, grade: float,
                 drops = {taper.get(q, 0.0) for q in quad}
                 beds = {_bed_drop(wdepth, q) for q in quad}
                 if len(drops) == 1 and None not in drops and len(beds) == 1:
-                    here = grade - drops.pop()
+                    _drop = drops.pop()
+                    assert _drop is not None   # None not in drops checked above
+                    here = grade - _drop
                     bed = here - WATER_SURFACE_DROP - beds.pop()
                     b.surface(_bed_role(b, "riverbed_2x2", "ground_2x2"), x, z, bed)
                     _fill_water(b, water_block, x, z,
@@ -2787,7 +2795,9 @@ def _lay_terrain(b: Builder, tm, surface_role, grade: float,
             drops = {taper.get(q, 0.0) for q in quad}
             if len(drops) != 1 or None in drops:
                 continue
-            here = grade - drops.pop()
+            _drop = drops.pop()
+            assert _drop is not None   # None in drops checked above
+            here = grade - _drop
             # **Deal between the role's interchangeable variants, per block.**
             # One tile repeated over open country reads as a tiled floor: from
             # overhead every 2x2 boundary is a seam and the blocks can be

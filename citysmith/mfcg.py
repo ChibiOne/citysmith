@@ -177,7 +177,7 @@ def load_geojson(path: str | os.PathLike[str]) -> dict[str, dict]:
             f"{p} is not a GeoJSON FeatureCollection. Export from MFCG with "
             "Settlement > Export as > JSON."
         )
-    features = {f.get("id"): f for f in data.get("features", []) if isinstance(f, dict)}
+    features = {f["id"]: f for f in data.get("features", []) if isinstance(f, dict) and "id" in f}
     if "buildings" not in features:
         raise MFCGError(
             f"{p} has no 'buildings' feature -- this does not look like an MFCG "

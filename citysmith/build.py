@@ -4704,7 +4704,7 @@ def wide_roof_set(catalog, side):
     names = ROOF_SET_WIDE.get(_kit_of(side))
     if names is None:
         return None
-    byname: dict[str, object] = {}
+    byname: dict[str, Asset] = {}
     for a in catalog.assets:
         byname.setdefault(a.name, a)
     got = tuple(byname.get(n) if n else None for n in names)
@@ -5425,9 +5425,10 @@ def _wing_chimney_form(wing: set[tuple[int, int]],
 def _lay_gabled_wing(b: Builder, wing: set[tuple[int, int]], treatment: str,
                      roof_y: float, rise: float, side, cap,
                      edge_off: int, tread, chimney=None, infill=None,
-                     end=None, flue=None,
+                     end: Asset | None = None, flue=None,
                      form: str = DEFAULT_CHIMNEY_FORM,
-                     twin_allowed: bool = True, verge=None) -> None:
+                     twin_allowed: bool = True,
+                     verge: Asset | None = None) -> None:
     """One gabled wing: ridge along the long axis, ends per ``treatment``.
 
     ``crow`` carries the end wall one course proud of the roof and **owns the
@@ -5468,6 +5469,8 @@ def _lay_gabled_wing(b: Builder, wing: set[tuple[int, int]], treatment: str,
     # `docs/roofscape.md` §9).
     covered: set[tuple[int, int]] = set()
     if treatment == "endmix":
+        # treatment="endmix" is set only when end is not None (guard above)
+        assert end is not None
         across_i = 1 if axis == "x" else 0
         for e in ends:
             # `verge_col`, not `verge`: the parameter of that name is the
@@ -5533,6 +5536,7 @@ def _lay_gabled_wing(b: Builder, wing: set[tuple[int, int]], treatment: str,
     verge_covered: set[tuple[int, int]] = set()
     if crow:
         verge = None                    # crow owns the end column already
+    span: int = 0
     if verge is not None:
         span = int(round(max(verge.size_x, verge.size_z)))
         if span < 2 or abs(span * rise - verge.size_y) > 1e-6:
@@ -5542,7 +5546,7 @@ def _lay_gabled_wing(b: Builder, wing: set[tuple[int, int]], treatment: str,
         for e in ends:
             col = [c for c in courses
                    if (c[0] if axis == "x" else c[1]) == e and c not in covered]
-            for fall in sorted({courses[c][1] for c in col} - {None}):
+            for fall in sorted(c for c in {courses[c][1] for c in col} if c is not None):
                 run = sorted((c for c in col if courses[c][1] == fall),
                              key=lambda c: courses[c][0])       # eaves inward
                 if len(run) < span:
@@ -5912,7 +5916,11 @@ def _lay_roofs(b: Builder, tm, base_y: float, storey_h: float, max_floors: int,
             got = coarse_blocks(wing) if wset and woff else None
             if got is not None:
                 w_ox, w_oz, w_grid = got
+                # got is non-None only when wset and woff were both truthy
+                assert wset is not None   # wset is falsy → got=None → this branch skipped
+                assert woff is not None   # woff is falsy → got=None → this branch skipped
                 w_side, w_corner, w_inner, w_cap = wset
+                assert w_side is not None   # wide_roof_set returns None when got[0] is None
                 # A wing carrying the flue needs the free-standing stack: the
                 # combination piece is 1x1 and would leave three quarters of a
                 # super-cell open where it replaced the course.
@@ -6282,7 +6290,9 @@ def _lay_town_wall(b: Builder, tm, facing, top: float,
         if gate and lintel_from is None:
             continue
         courses = wall_height + (GATEHOUSE_RISE if (x, z) in ring else 0)
-        for level in range(lintel_from if gate else 0, courses):
+        _level_start = lintel_from if gate else 0
+        assert _level_start is not None   # gate=True implies lintel_from is not None (guard above)
+        for level in range(_level_start, courses):
             b.add(place_tile(core, x, z, top + level * course))
         crown_cell(x, z, top + courses * course,
                    [s for s, dx, dz in SIDE_OFFSETS if (x + dx, z + dz) in outside])
@@ -7710,7 +7720,7 @@ def build_from_tilemap(
 
         # A quarter repaints its lanes, and nothing else. See QUARTER_SURFACE.
         if quarter_at is not None and surface == R.LANE:
-            override = QUARTER_SURFACE.get(quarter_at.get((x, z)))
+            override = QUARTER_SURFACE.get(quarter_at.get((x, z), ""))
             if override and palette.resolve(override) is not None:
                 role = override
 
@@ -8041,6 +8051,7 @@ def build_from_tilemap(
                 for (x, z), turn in sorted(turned.items()):
                     course = W.course_at(
                         level, storeys_at(tm, bid, x, z, storeys))
+                    assert nook is not None   # turned built only when nook is not None
                     b.add(place_tile(_piece("corner", 1, course, nook),
                                      x, z, y, WALL_CORNER_ROT[turn]))
 

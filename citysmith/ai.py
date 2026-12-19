@@ -32,7 +32,7 @@ class AIError(RuntimeError):
 
 def _client():
     try:
-        import anthropic
+        import anthropic  # pyright: ignore[reportMissingImports]  # optional package
     except ImportError as exc:  # pragma: no cover - depends on install
         raise AIError(
             "The anthropic package is not installed. Run `pip install anthropic`, "

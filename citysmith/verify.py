@@ -1236,6 +1236,7 @@ def shells_rest_on_their_floors(builder, tm) -> list[str]:
     a building standing on air with a strip of floor showing underneath.
     """
     from .build import placed_bounds
+    from .catalog import Asset
 
     byid = builder.byid
     groups = getattr(builder, "group_of", None)
@@ -1256,7 +1257,7 @@ def shells_rest_on_their_floors(builder, tm) -> list[str]:
                     floor_top[(cx, cz)] = top
 
     # Lowest wall course per building, and the cell it stands in.
-    lowest: dict[str, tuple[float, tuple[int, int]]] = {}
+    lowest: dict[str, tuple[float, tuple[int, int], Asset]] = {}
     for p, layer, group in zip(builder.placements, builder.layer_of, groups):
         asset = byid.get(p.asset_id)
         if (asset is None or not group or layer != "structure"

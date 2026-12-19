@@ -32,7 +32,9 @@ CLAUDE.md already records twice.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 #: The three courses a wall can stand in, ground upward. A kit that names none
 #: of them has every piece filed under ``mid``, so a family with no course
@@ -357,7 +359,7 @@ def _plainness(a) -> tuple:
 #:
 #: A split is ``parent -> {suffix: predicate}``. Anything the predicates do not
 #: claim stays with the parent.
-SPLIT_KITS: dict[str, dict[str, "callable"]] = {
+SPLIT_KITS: dict[str, dict[str, Callable[..., Any]]] = {
     "Tavern": {
         "Village": lambda a: "roof" in (a.group_tag or "").lower(),
     },

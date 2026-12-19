@@ -136,12 +136,6 @@ def scene_id(town: str, building: LayoutBuilding) -> str:
     return f"{slug(town)}-{slug(building.id)}"
 
 
-def display_name(building: LayoutBuilding) -> str:
-    """What to call the building. Authored where there is one, invented where
-    there is not -- MFCG exports geometry only, so half the towns have none."""
-    return building.name.strip() or interior._fallback_name(building)
-
-
 #: How much of a board name the campaign list actually shows. **Measured, not
 #: estimated**: a board renamed to `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop`
 #: renders in that list as `ABCDEFGHIJKLMNOP...` -- sixteen. The row clips on
@@ -367,7 +361,7 @@ def build(
         levels=fp.levels,
         width=rect.w,
         depth=rect.d,
-        centroid=tuple(round(v, 2) for v in building.centroid),
+        centroid=(round(building.centroid[0], 2), round(building.centroid[1], 2)),
         entrance=_door_cell(fp)[2],
         hook=interior.hook(building, seed),
         party=marks,

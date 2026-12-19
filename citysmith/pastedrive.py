@@ -522,6 +522,7 @@ class Driver:
                         f"straight down, and the last one covers the anchor.")}
 
         host = self._powershell()
+        assert host is not None  # preflight guarantees PowerShell is on PATH
         command = self._paste_command(host, stem=stem, name=name,
                                       out_dir=out_dir, shot_every=shot_every)
         yield {"stage": "running", "text": "running " + " ".join(command),
@@ -535,6 +536,7 @@ class Driver:
         # Grabs are printed BEFORE the progress line of the chunk they belong
         # to, so they are held and flushed with it. A chunk's row on the page
         # then carries its own two pictures rather than the previous chunk's.
+        assert process.stdout is not None  # stdout=PIPE guarantees a readable stream
         pending: list[dict] = []
         landed = 0
         for raw in process.stdout:
@@ -592,6 +594,7 @@ class Driver:
         then cannot fetch is the small version of the failure this project
         keeps writing down -- reading the plan instead of the artifact.
         """
+        assert self.shots is not None  # __post_init__ always sets shots to a Path
         path = self.shots / f"{name}.jpg"
         try:
             size = path.stat().st_size

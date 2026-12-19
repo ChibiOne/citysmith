@@ -1,3 +1,126 @@
+# citysmith (ChibiOne fork)
+
+This is a modified fork of [jchallenger/citysmith](https://github.com/jchallenger/citysmith),
+used under the Apache License 2.0 (see `LICENSE`). The original README follows these fork
+notes, unchanged; everything in it still applies. The intent is to offer these changes
+back to the original project.
+
+Files changed from the original, on this `watabou` branch:
+
+- modified: `citysmith/build.py`, `citysmith/cli.py`, `citysmith/mfcg.py`,
+  `citysmith/palette.py`, `citysmith/pipeline.py`, `citysmith/raster.py`,
+  `citysmith/uiserver.py`, `citysmith/verify.py`, and their tests
+- added: `citysmith/relief.py`, `tests/test_relief.py`, `tests/test_crossings.py`
+
+## What this fork adds
+
+- **Towns on sloping ground** (`--relief`). A town is built over a height map
+  instead of on one flat grade. Each building stands on its own terrace with its
+  door at the level of the street outside; streets climb at most one course
+  (a quarter tile) between neighbouring cells; plazas come out level; yards are
+  levelled to their house; and every face a step exposes is filled with earth or
+  stone, so slopes read as retaining walls and foundations rather than holes.
+- **Water left to the board** (`--board-water`). River and pond beds are dug,
+  but no water tiles are laid. The build prints the height to set TaleSpire's
+  board water level to. This looks better than tiled water and saves thousands of
+  pieces on a river town.
+- **Bridges and causeways.** A road the map runs across water used to be paving
+  at ground level with railings on every side. Now a straight or short crossing is
+  built as a railed timber bridge, and a crossing that bends is built as a
+  causeway: the road on a bank of ground. Automatic; no option.
+- **Watabou Village Generator exports.** A village export (the city GeoJSON
+  marked `"generator": "vg"`) is given a village's buildings: at most one temple,
+  tavern, smithy and shop, barns and stables by size, and the rest houses,
+  instead of a city's quota of shops, warehouses and barracks. Automatic.
+- **Fixes**
+  - A roof wing walled in on every side by taller neighbours no longer crashes
+    the build (seen on a walled city with a citadel).
+  - Large towns (Watabou size over 20) no longer crash in the chimney check.
+  - Porch hoods, shop signs and lanterns hang at the door on sloping ground.
+
+## Install
+
+Prerequisites are the original's: TaleSpire installed (citysmith reads your own
+asset packs), Python 3.10 or newer, and no other dependencies.
+
+```bash
+git clone -b watabou https://github.com/ChibiOne/citysmith.git
+cd citysmith
+pip install -e .
+python -m citysmith catalog build
+```
+
+`catalog build` indexes the asset packs from your TaleSpire install; run it again
+after buying packs. Without `pip install`, run `python -m citysmith ...` from the
+repository folder.
+
+## Use
+
+Import and build a town as the original README's Quick start describes, then add
+the options below to `build`.
+
+### Water from the board
+
+```bash
+python -m citysmith import mytown.json
+python -m citysmith build out/layout.json --by-region --board-water --stem mytown
+```
+
+The build prints a line such as `board water: no water tiles; set the board's
+water level to 2.5 tiles to fill the beds`. Paste the slabs, then set the board's
+water level in TaleSpire to that height.
+
+### A town on sloping ground
+
+```bash
+python -m citysmith build out/layout.json --by-region --relief ground.json --stem mytown
+```
+
+`ground.json` is a height map in feet, one sample per 5 ft tile, with its grid
+centred on the town:
+
+```json
+{
+  "width": 3,
+  "depth": 2,
+  "feet": [120.0, 121.5, 123.0,
+           119.5, 120.0, 122.0]
+}
+```
+
+`feet` is row-major on the town's own tile grid (the grid of `layout.json`): the
+whole of row 0, column 0 first, then row 1, and so on. `width` times `depth` must
+equal the number of samples. A grid larger than the town is cropped around its centre; a
+smaller one repeats its edge samples.
+
+Options that go with `--relief`:
+
+| Option | What it does |
+|---|---|
+| `--relief-exaggerate N` | Multiply the ground's rise by N. Default 1, true scale. |
+| `--relief-datum FT` | The height, in the file's feet, that stands at ground level. Default: the town's lowest ground. |
+| `--relief-board-step FT` | The town is a slice of a larger board whose ground steps every FT feet: its edges meet that ground instead of ending ragged. Needs `--relief-datum`. |
+| `--relief-base-edges x0,x1,z0,z1` | With `--relief-board-step`: which sides of the slice are the board's own edge, where the fill goes down to the board's base. |
+| `--relief-levels-out FILE` | Write the town's ground height per cell, for a board built around the town to meet. See below. |
+
+The `--relief-levels-out` file holds `width`, `depth`, `top` (the ground's top in
+tiles above the town's grade, row-major as above) and `plan`, one string per row
+with a letter per cell: `b` building, `w` town wall or gate, `s` street, lane,
+plaza or court, `f` field, `~` water, `g` other ground.
+
+### Villages and bridges
+
+Nothing to set. Import a Village Generator export the same way as a city export,
+and build as usual; roads over water become bridges or causeways in any town.
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+---
+
 # citysmith
 
 Turn a fantasy-town map export into a playable **TaleSpire** board.
